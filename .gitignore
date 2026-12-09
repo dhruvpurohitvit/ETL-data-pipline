@@ -1,0 +1,15 @@
+# Secrets - never commit
+.env
+*.token
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# Databricks / tooling
+.databricks/
+.ipynb_checkpoints/

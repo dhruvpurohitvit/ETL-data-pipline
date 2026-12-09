@@ -1,0 +1,14 @@
+# Local development and test dependencies.
+#
+# NOT needed in Databricks - the runtime already provides pyspark and
+# requests. Installing pyspark locally is deliberately avoided: there are no
+# Spark tests (see README 'Testing').
+
+requests>=2.31.0
+pytest>=7.4.0
+
+# Optional - only for tests/validate_queries.py
+sqlglot>=20.0.0
+
+# Optional - loads .env in local scripts
+python-dotenv>=1.0.0
