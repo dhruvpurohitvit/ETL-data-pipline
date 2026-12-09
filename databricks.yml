@@ -123,7 +123,7 @@ resources:
       git_source:
         # The Job runs the notebooks straight from Git rather than from a
         # workspace copy, so what ran is always what is committed.
-        git_url: https://github.com/dhruvpurohitvit/nyc311pipeline
+        git_url: https://github.com/dhruvpurohitvit/ETL-data-pipline
         git_provider: gitHub
         git_branch: main
 

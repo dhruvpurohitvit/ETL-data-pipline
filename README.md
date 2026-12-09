@@ -138,8 +138,8 @@ required for a reliable multi-page load.
 ### 2. Local development
 
 ```bash
-git clone https://github.com/dhruvpurohitvit/nyc311pipeline
-cd nyc311pipeline
+git clone https://github.com/dhruvpurohitvit/ETL-data-pipline
+cd ETL-data-pipline
 
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
