@@ -68,7 +68,9 @@ def build_dim_agency(spark) -> int:
         .withColumn("agency_key", _surrogate_key(F.col("agency")))
         .select("agency_key", "agency", "agency_name", "request_count")
     )
-    df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(
+    df.write.format("delta").mode("overwrite").option(
+        "overwriteSchema", "true"
+    ).saveAsTable(
         config.T_GOLD_DIM_AGENCY
     )
     return spark.table(config.T_GOLD_DIM_AGENCY).count()
@@ -85,7 +87,9 @@ def build_dim_complaint_type(spark) -> int:
         )
         .select("complaint_type_key", "complaint_type", "descriptor")
     )
-    df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(
+    df.write.format("delta").mode("overwrite").option(
+        "overwriteSchema", "true"
+    ).saveAsTable(
         config.T_GOLD_DIM_COMPLAINT
     )
     return spark.table(config.T_GOLD_DIM_COMPLAINT).count()
@@ -119,7 +123,9 @@ def build_dim_location(spark) -> int:
             "request_count",
         )
     )
-    df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(
+    df.write.format("delta").mode("overwrite").option(
+        "overwriteSchema", "true"
+    ).saveAsTable(
         config.T_GOLD_DIM_LOCATION
     )
     return spark.table(config.T_GOLD_DIM_LOCATION).count()
@@ -170,7 +176,9 @@ def build_dim_date(spark) -> int:
         )
         """
     )
-    df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(
+    df.write.format("delta").mode("overwrite").option(
+        "overwriteSchema", "true"
+    ).saveAsTable(
         config.T_GOLD_DIM_DATE
     )
     return spark.table(config.T_GOLD_DIM_DATE).count()
@@ -235,7 +243,9 @@ def build_fact_service_requests(spark) -> int:
         F.current_timestamp().alias("gold_built_at"),
     )
 
-    fact.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(
+    fact.write.format("delta").mode("overwrite").option(
+        "overwriteSchema", "true"
+    ).saveAsTable(
         config.T_GOLD_FACT
     )
     return spark.table(config.T_GOLD_FACT).count()

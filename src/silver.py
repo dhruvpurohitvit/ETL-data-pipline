@@ -133,12 +133,32 @@ def _clean_string(column):
 
 
 def _parse_ts(column):
-    """Socrata floating timestamps. Both observed formats, millis optional."""
-    cleaned = _clean_string(column)
+    """Parse a Socrata timestamp, returning NULL if it cannot be parsed.
+
+    Two shapes arrive from this API and they differ:
+      business fields  2026-12-07T17:10:25.000   (floating, no zone)
+      system fields    2026-12-09T02:30:48.302Z  (UTC, trailing Z)
+
+    The trailing Z (or an explicit offset) is stripped before parsing. That
+    is not cosmetic: Spark's post-3.0 parser REJECTS the trailing Z for these
+    patterns and raises SparkUpgradeException rather than returning NULL,
+    which fails the whole task. Since source_updated_at carries a Z on every
+    single row, leaving this unhandled breaks every run.
+
+    Mirrors quality.parse_timestamp, which strips Z the same way - the rules
+    and the typing must agree on what "parseable" means.
+
+    We treat these as naive UTC and do not convert; see README assumption 6.
+    """
+    cleaned = F.regexp_replace(
+        _clean_string(column), r"(Z|[+-]\d{2}:?\d{2})$", ""
+    )
     return F.coalesce(
         F.to_timestamp(cleaned, "yyyy-MM-dd'T'HH:mm:ss.SSS"),
         F.to_timestamp(cleaned, "yyyy-MM-dd'T'HH:mm:ss"),
-        F.to_timestamp(cleaned),
+        F.to_timestamp(cleaned, "yyyy-MM-dd HH:mm:ss.SSS"),
+        F.to_timestamp(cleaned, "yyyy-MM-dd HH:mm:ss"),
+        F.to_timestamp(cleaned, "yyyy-MM-dd"),
     )
 
 
@@ -323,7 +343,12 @@ def process_silver(spark, bronze_df, run_id: str) -> Dict:
     spark.sql(
         f"DELETE FROM {config.T_SILVER_QUARANTINE} WHERE run_id = '{run_id}'"
     )
-    quarantined.write.mode("append").saveAsTable(config.T_SILVER_QUARANTINE)
+    # format("delta") explicitly: Databricks defaults to delta but
+    # open-source Spark defaults to parquet, which fails against an existing
+    # Delta table.
+    quarantined.write.format("delta").mode("append").saveAsTable(
+        config.T_SILVER_QUARANTINE
+    )
 
     # ---- 5. accepted rows -> MERGE ---------------------------------
     # Rejected rows are dropped here; batch duplicates beyond rank 1 are

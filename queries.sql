@@ -58,7 +58,7 @@ SELECT
 FROM fact_service_requests f
 JOIN dim_agency a
   ON f.agency_key = a.agency_key
-WHERE f.is_closed                       -- closed only; see comment above
+WHERE f.is_closed                       -- closed only, see comment above
   AND f.resolution_hours IS NOT NULL
 GROUP BY a.agency, a.agency_name
 HAVING COUNT(*) >= 10                   -- suppress noise from tiny agencies
@@ -97,7 +97,7 @@ LIMIT 40;
 -- 4. Top complaint types, with volume by day of week and hour of day
 --
 -- Grain of result: one row per complaint type (top 10 by volume).
--- Day of week comes from dim_date so the naming is consistent everywhere;
+-- Day of week comes from dim_date so the naming is consistent everywhere,
 -- hour comes off the fact's created_date, since dim_date is at day grain.
 -- The peak day/hour use MAX_BY, which picks the label belonging to the
 -- largest count rather than the alphabetically largest label.

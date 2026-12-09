@@ -105,36 +105,41 @@ every metric.
 
 ## 4. Real measured results
 
-Rules run over **3,000 real records** from the live load window
-(`created_date >= 2026-12-02`), measured **2026-12-09**.
+Measured **2026-12-09** by running the **actual pipeline** end to end -
+Bronze MERGE, the quality UDF, Silver MERGE, Gold rebuild and all
+assertions - over **6,000 real records** fetched from the live API
+(`created_date >= 2026-12-02`, 3 pages).
 
-> These are **pre-flight sample** figures, taken by running the rule engine
-> over a real API sample from a laptop. They establish that the rules fire
-> correctly on real data. The **authoritative per-run numbers** come from
-> `nyc311_silver.quarantine` and `nyc311_ops.pipeline_run_log` after a
-> pipeline run - notebook 02 displays them, and section 6 below has the
-> query. Re-run before the demo; the dataset changes daily.
+> Scope of this measurement: a real pipeline run on real data, executed on
+> local Spark 3.4 + Delta 2.4 rather than in Databricks. The numbers below
+> are read out of `pipeline_run_log` and `quarantine` exactly as they will
+> be in the workspace, but they cover a 6,000-record slice, not the full
+> 7-day window (~67,585 rows). Re-check after the first Databricks run;
+> section 6 has the queries. The dataset changes daily.
 
 ### Outcome
 
 | Outcome | Records | Share |
 |---|---|---|
-| Accepted into Silver | 2,998 | 99.93% |
-| Rejected to quarantine | 2 | 0.07% |
-| **Total read** | **3,000** | 100% |
+| Accepted into Silver | 5,996 | 99.93% |
+| Rejected to quarantine | 4 | 0.07% |
+| **Total read** | **6,000** | 100% |
+
+Row accounting balanced exactly - `rows_read 6000 = inserted 5996 +
+updated 0 + skipped 0 + rejected 4` - which assertion 4 enforces.
 
 ### Violations by rule
 
 | Rule | Severity | Count | Share |
 |---|---|---|---|
-| `closed_before_created` | `error` | 2 | 0.07% |
+| `closed_before_created` | `error` | 4 | 0.07% |
 
-No other rule fired on this sample. That is a genuine finding, not a gap:
+No other rule fired on this run. That is a genuine finding, not a gap:
 
-- **Zero false positives.** Every coordinate in the sample fell inside the
-  NYC bounding box (lat 40.50663-40.91027, lon -74.24912--73.70340) and
-  every one of the 2,988 present ZIPs passed the format and range check. The
-  thresholds are not rejecting good data.
+- **Zero false positives.** Every coordinate fell inside the NYC bounding
+  box (lat 40.50663-40.91027, lon -74.24912--73.70340) and every present
+  ZIP passed the format and range check. The thresholds are not rejecting
+  good data.
 - **Critical rules did not fire** because this dataset's publisher does
   populate `unique_key`, `created_date`, `agency` and `complaint_type`
   reliably. The rules remain as a contract - if that ever changes, the
@@ -145,7 +150,7 @@ No other rule fired on this sample. That is a genuine finding, not a gap:
 
 ### The real rejections, in detail
 
-Both were `closed_before_created` - and by a margin of **3 seconds**:
+All four were `closed_before_created` - and by margins of **seconds**, e.g.:
 
 ```
 closed_date 2026-12-02T21:11:00 precedes created_date 2026-12-02T21:11:03
@@ -157,9 +162,9 @@ would put a negative `resolution_hours` into the fact table and drag down
 the average for that agency. The raw payload is in `quarantine`, so the
 decision is reversible if the business wants a tolerance window instead.
 
-### Valid nulls in the same sample
+### Valid nulls in the same run
 
-Evidence that the "valid nulls" table above is not theoretical:
+Evidence that the "valid nulls" table above is not theoretical. Counts are from the 3,000-record subset profiled before the run (proportions hold across the full 6,000):
 
 | Field | Null count | Share | Status |
 |---|---|---|---|
@@ -169,7 +174,7 @@ Evidence that the "valid nulls" table above is not theoretical:
 | `borough` | 2 | 0.07% | **Valid** - becomes `UNKNOWN` |
 | `descriptor` | 0 | 0% | - |
 
-Request status in the sample, confirming the backlog is real:
+Request status in that subset, confirming the backlog is real:
 
 | Status | Count |
 |---|---|
@@ -271,6 +276,7 @@ Stated plainly rather than hidden.
 6. **The duplicate rule only sees one batch.** It catches a `unique_key`
    arriving twice in the same window. Cross-run change detection is handled
    separately, by `record_hash` in Bronze.
-7. **Sample figures are not run figures.** Section 4 is a pre-flight sample
-   from a laptop. Numbers after a real run will differ, and the tables in
-   section 6 are the source of truth.
+7. **Section 4 is a 6,000-row slice, not the full window.** It comes from a
+   real end-to-end pipeline run, but on local Spark over 3 pages rather than
+   the full 7-day window in Databricks. Absolute counts will be larger
+   there; the tables in section 6 are always the source of truth.

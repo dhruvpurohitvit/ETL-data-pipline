@@ -13,3 +13,6 @@ venv/
 # Databricks / tooling
 .databricks/
 .ipynb_checkpoints/
+
+# Local end-to-end scratch run (not part of the deliverable)
+.localrun/

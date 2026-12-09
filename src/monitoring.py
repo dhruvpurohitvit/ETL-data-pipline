@@ -132,9 +132,13 @@ def log_api_pages(spark, run_id: str, pages: List) -> None:
         "status_code INT, retries INT, duration_s DOUBLE, "
         "error_message STRING, logged_at TIMESTAMP"
     )
-    spark.createDataFrame(rows, schema=schema).write.mode("append").saveAsTable(
-        config.T_OPS_PAGE_LOG
-    )
+    # format("delta") is explicit on purpose. Databricks defaults
+    # spark.sql.sources.default to delta, but open-source Spark defaults to
+    # parquet, which makes the append fail against an existing Delta table.
+    # Stating the format keeps this portable and the intent obvious.
+    spark.createDataFrame(rows, schema=schema).write.format("delta").mode(
+        "append"
+    ).saveAsTable(config.T_OPS_PAGE_LOG)
 
 
 # ----------------------------------------------------------------------
@@ -205,9 +209,10 @@ class RunLogger:
             "ended_at TIMESTAMP, duration_s DOUBLE, error_message STRING"
         )
         try:
-            self.spark.createDataFrame(row, schema=schema).write.mode(
-                "append"
-            ).saveAsTable(config.T_OPS_RUN_LOG)
+            # Explicit delta format - see the note in log_api_pages.
+            self.spark.createDataFrame(row, schema=schema).write.format(
+                "delta"
+            ).mode("append").saveAsTable(config.T_OPS_RUN_LOG)
         except Exception as log_exc:  # pragma: no cover
             # Never let a logging failure mask the real failure.
             print(f"WARNING: could not write run log: {log_exc}")

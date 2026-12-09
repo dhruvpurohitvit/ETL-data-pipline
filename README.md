@@ -478,6 +478,35 @@ that Silver only reads Bronze columns that were actually created, that the
 mismatch breaks `MERGE ... INSERT *` with an opaque column-count error), and
 that Gold only reads real Silver columns.
 
+### Verified end to end before deploying
+
+The whole pipeline was run on real data outside Databricks - Spark 3.4 +
+Delta 2.4 in Docker, 6,000 live API records across 3 pages - to avoid
+spending Free Edition quota on debugging:
+
+| Pass | Bronze | Silver | Gold | Assertions |
+|---|---|---|---|---|
+| 1 (initial) | 6,000 read, 6,000 inserted | 5,996 inserted, 4 rejected | 5 tables built | 14/14 pass |
+| 2 (replay) | 6,000 read, **0 inserted**, 6,000 skipped | **0 inserted, 0 updated** | identical counts | 14/14 pass |
+
+All five queries in `queries.sql` returned real results. Pass 2 is the
+idempotency proof the assignment asks for, and the identical Gold counts
+confirm the hash-keyed rebuild is deterministic.
+
+That run earned its keep by catching two bugs that unit tests could not,
+both of which would have failed in Databricks:
+
+1. **Every write needed an explicit `.format("delta")`.** Databricks
+   defaults `spark.sql.sources.default` to Delta, so `saveAsTable` happened
+   to work there; open-source Spark defaults to Parquet and refused to
+   append to an existing Delta table. Being explicit is correct in both.
+2. **`_parse_ts` could not parse Socrata's `Z`-suffixed system timestamps**
+   (`2026-12-09T02:30:48.302Z`). Spark's post-3.0 parser *raises* on these
+   rather than returning `NULL`, and `source_updated_at` carries a `Z` on
+   every single row - so Silver would have crashed on every run. The Python
+   rule already stripped the `Z`; the Spark path did not. Exactly the
+   two-engines-drift risk noted below, caught in practice.
+
 Notable tests, because they encode decisions that are easy to get wrong:
 
 - `test_hash_ignores_socrata_system_fields` - the bulk-refresh trap that
