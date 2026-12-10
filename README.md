@@ -21,6 +21,7 @@ controlled in Git, executed in Databricks via a Git folder.
 - [Data quality](#data-quality)
 - [Orchestration and monitoring](#orchestration-and-monitoring)
 - [Queries](#queries)
+- [Screenshots](#screenshots)
 - [Testing](#testing)
 - [Repository layout](#repository-layout)
 - [Assumptions](#assumptions)
@@ -104,19 +105,36 @@ Silver have succeeded**.
 | Endpoint | `https://data.cityofnewyork.us/resource/erm2-nwe9.json` |
 | API | Socrata SODA 2.1 |
 | Auth | Free app token, sent as `X-App-Token` header |
-| Window | Last **7 days** (`LOOKBACK_DAYS`) |
-| Page size | 10,000 (`PAGE_SIZE`), ordered by `unique_key` |
+| Initial window | `:updated_at` from 4 days ago to 2 days ago (`LOOKBACK_DAYS = 4`, `INITIAL_END_OFFSET_DAYS = 2`) |
+| Later windows | `:updated_at` from the watermark minus 24 hours to now |
+| Page size | 10,000 (`PAGE_SIZE`), ordered by `:updated_at,:id` |
 
-**Why 7 days and not 30.** Measured against the live API on 2026-12-09:
+**Why such a short window.** The cursor is `:updated_at`, and the city's
+daily refresh re-stamps roughly 200,000 existing rows a day. So a window
+by update time holds far more rows than the same window by creation time:
 
-| Window | Rows |
+| Measured on the live API | Rows |
 |---|---|
-| 30 days | 329,811 |
-| 7 days | **67,585** |
+| Created in the last 30 days (2026-12-09) | 329,811 |
+| Created in the last 7 days (2026-12-09) | 67,585 |
+| **Updated** in a 2-day window (2026-12-10) | **441,518** |
 
-7 days is ~7 pages - enough to prove real pagination, small enough to stay
-inside the Free Edition daily compute quota. One constant in
-`src/config.py` changes it.
+The first real run used a 5-day update window, passed 80,000 rows, and
+timed out. 2 days is still ~45 pages - plenty to prove pagination - and
+fits the Free Edition quota. One constant in `src/config.py` changes it.
+
+**Why `$order=:updated_at,:id` and not `unique_key`.** Offset paging needs a
+total order, and both give one. But on the live API, sorting a filtered
+window by `unique_key` took 90 seconds for 1,000 rows and timed out on
+deeper pages, while sorting by the filtered column returned 10,000 rows in
+17 seconds, and still 22 seconds at offset 200,000. Ordering by the cursor
+first lets the server walk the filtered rows in order instead of sorting
+them all for every page.
+
+**What the Gold numbers mean.** Because the window is by update time, Gold
+holds requests *touched* in the window, which includes many older requests
+re-stamped by the bulk refresh. Read query results as "requests updated in
+this window", not "requests filed in this window".
 
 Full Phase 0 findings - field types, `:updated_at` behaviour, observed
 throttling, threshold sanity checks - are in
@@ -146,7 +164,7 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 
 cp .env.example .env             # then put your token in .env
-pytest tests/ -q                 # 114 tests, no network, no Spark
+pytest tests/ -q                 # 121 tests, no network, no Spark
 ```
 
 `.env` is gitignored. The token is read via
@@ -220,11 +238,17 @@ If the CLI is not usable, [`jobs/nyc311_pipeline_job.json`](jobs/nyc311_pipeline
 is the same definition for the Workflows UI.
 
 Tasks run in order: `ingest_bronze` -> `silver_transform` -> `gold_model`
--> `assertions_summary`.
+-> `assertions_summary` -> `business_queries`.
+
+The job used for the demo was built by hand in the Workflows UI from these
+same notebooks (Source: Workspace, pointing at the Git folder), because the
+legacy CLI on the build machine predates Asset Bundles. In that setup, click
+**Pull** in the Git folder after every push; a `source: GIT` job like the
+bundle's reads `main` directly and needs no pull.
 
 ### Interactively, notebook by notebook
 
-Run `01` then `02` then `03` then `04`, in order. They pass `run_id` and
+Run `01` then `02` then `03` then `04` then `05`, in order. They pass `run_id` and
 `window_end` through Databricks task values, with a fallback to the latest
 Bronze run when a notebook is run alone.
 
@@ -235,14 +259,27 @@ skip data.
 
 ### Demonstrating idempotency
 
-```
-Run 1  ->  Bronze inserts N rows, Silver inserts N
-Run 2  ->  Bronze inserts 0, Silver inserts 0, updates 0     (nothing changed)
+Run the job twice. The second run re-reads the last 24 hours of the first
+window (the overlap) plus everything updated since. Three things show it
+loaded only new or changed data and created no duplicates:
+
+1. **Bronze `rows_skipped`** in `ops.pipeline_run_log` - rows from the
+   overlap that Bronze already held in exactly this state. They are counted,
+   not re-inserted.
+2. **Silver `rows_updated`** - requests seen before whose content changed
+   (typically a closure) are updated in place, not added again.
+3. **No duplicate keys** - assertions 1, 2 and 8 in notebook 04 fail the job
+   if `unique_key` repeats in Silver or Gold, or if re-MERGEing the run's
+   own Bronze rows would insert anything. To show it by hand:
+
+```sql
+SELECT COUNT(*) AS rows, COUNT(DISTINCT unique_key) AS distinct_keys
+FROM workspace.nyc311_silver.requests;   -- the two numbers must match
 ```
 
 Because the first load stops 2 days short of now
-(`INITIAL_END_OFFSET_DAYS = 2`), a later run genuinely finds new requests to
-insert and requests that closed in the meantime to update - rather than
+(`INITIAL_END_OFFSET_DAYS = 2`), the second run genuinely finds new requests
+to insert and requests that closed in the meantime to update - rather than
 being a no-op you have to take on faith.
 
 ---
@@ -378,8 +415,8 @@ no second copy written as SQL that could drift.
 
 ### Job
 
-Four tasks, sequential. **2 retries** each (1 for assertions), 5 minutes
-apart. **Daily at 06:15 America/New_York** - after the city's overnight
+Five tasks, sequential. **2 retries** each (1 for assertions), 5 minutes
+apart (1 minute for the last two). **Daily at 06:15 America/New_York** - after the city's overnight
 refresh, which Phase 0 showed happens in the early hours ET.
 
 The schedule ships **`PAUSED`** so deploying never silently starts
@@ -443,12 +480,56 @@ python tests/validate_queries.py
 That is a syntax and column-name check, not a results check - run them in
 Databricks against real data to verify the output.
 
+### Scheduled answers
+
+The fifth job task, [`notebooks/05_business_queries.py`](notebooks/05_business_queries.py),
+reads `queries.sql` at run time and saves each answer as a table, so every
+scheduled run refreshes them:
+
+| Query | Report table |
+|---|---|
+| 1. Requests by borough | `nyc311_gold.rpt_requests_by_borough` |
+| 2. Resolution time by agency | `nyc311_gold.rpt_resolution_by_agency` |
+| 3. Open backlog | `nyc311_gold.rpt_open_backlog` |
+| 4. Top complaint types | `nyc311_gold.rpt_top_complaint_types` |
+| 5. Top ZIP codes | `nyc311_gold.rpt_top_zips` |
+
+It runs after the assertions, so reports are only rebuilt from data that
+passed every check, and it keeps no second copy of the SQL:
+`queries.sql` is the only place the queries live.
+[`tests/test_reports.py`](tests/test_reports.py) pins that the file holds
+exactly one query per report table.
+
+To read an answer: `SELECT * FROM workspace.nyc311_gold.rpt_top_zips`, or
+open the task's output in the job run, which shows all five tables.
+
+---
+
+## Screenshots
+
+From the first successful run on Databricks Free Edition, 2026-12-10.
+
+| | |
+|---|---|
+| Job task graph | ![Job task graph](docs/screenshots/01_job_task_graph.png) |
+| Successful run, all tasks green | ![Successful run](docs/screenshots/02_job_run_success.png) |
+| Retry visible: ingest on attempt 2 | ![Retry](docs/screenshots/08_retry_visible.png) |
+| Row counts per task (`ops.pipeline_run_log`) | ![Run log](docs/screenshots/07_run_log.png) |
+| Quarantine by rule | ![Quarantine](docs/screenshots/05_quarantine_summary.png) |
+| Query 1, requests by borough | ![Query results](docs/screenshots/09_query_results.png) |
+| Bronze, Silver, Gold and Ops schemas in Unity Catalog | ![Catalog](docs/screenshots/10_catalog_schemas.png) |
+
+The retry is a real one: the first attempt timed out on page 9 of the API
+(`IncompleteFetchError`), the watermark did not move, and the automatic
+retry completed the load. That failure is what led to the `$order` change
+described under [Source](#source).
+
 ---
 
 ## Testing
 
 ```bash
-pytest tests/ -q        # 114 tests, ~0.4s, no network, no Spark
+pytest tests/ -q        # 121 tests, ~0.4s, no network, no Spark
 ```
 
 | File | Covers |
@@ -542,6 +623,7 @@ src/                       flat modules, no packaging
   incremental.py           watermark and window logic
   gold.py                  star schema
   monitoring.py            run log, page log, RunLogger
+  reports.py               queries.sql -> scheduled report tables
 
 notebooks/                 thin - import from src/ and call it
   00_setup.py              schemas, tables, token and API checks
@@ -549,10 +631,12 @@ notebooks/                 thin - import from src/ and call it
   02_silver_transform.py   task 2 (advances the watermark, last)
   03_gold_model.py         task 3
   04_assertions_summary.py task 4 - fails the job on bad data
+  05_business_queries.py   task 5 - the 5 answers, saved as gold.rpt_*
 
 tests/
   test_api_client.py            mocked API
   test_quality.py               rules, hashing, window maths
+  test_reports.py               queries.sql parsing for task 5
   validate_queries.py           SQL desk-check
   validate_schema_consistency.py  cross-layer column checks
 
@@ -579,8 +663,8 @@ second one in Python would mean two places to look when something fails.
    across two samples - no duplicates. It is the MERGE key everywhere.
 2. **`:updated_at` is monotonic per record.** An edit always moves it
    forward. Phase 0 supports this; it is not formally guaranteed by Socrata.
-3. **A 7-day window is representative** for demonstrating the pipeline. It
-   is not a full historical load.
+3. **A 2-day update window is representative** for demonstrating the
+   pipeline. It is not a full historical load.
 4. **A missing `closed_date` means the request is open**, not that data is
    missing. The `status` field in the sample (800 In Progress, 64 Open)
    supports this.
@@ -603,35 +687,36 @@ second one in Python would mean two places to look when something fails.
 
 Stated plainly rather than hidden.
 
-1. **7-day window, not the full dataset.** A Free Edition constraint:
-   30 days is 329,811 rows and exceeds the daily compute quota.
-2. **`:updated_at` is coarse.** Bulk-stamped by the publisher, so it cannot
+1. **2-day initial window, not the full dataset.** A Free Edition
+   constraint: by update time, 2 days is already ~440,000 rows.
+2. **A long gap between runs means a big catch-up.** The next window runs
+   from the watermark to now, at roughly 200,000 updated rows per day. Run
+   the job the day before a demo (or leave the daily schedule on) so the
+   live run only has a day to catch up.
+3. **`:updated_at` is coarse.** Bulk-stamped by the publisher, so it cannot
    tell *what* changed, only that the row was touched. The 24-hour overlap
    absorbs the boundary imprecision.
-3. **No true CDC.** Bronze keeps an observation history, but there is no
+4. **No true CDC.** Bronze keeps an observation history, but there is no
    typed status-change fact, so "how long did this sit in Assigned" is not
    answerable. Deliberately cut as scope.
-4. **No late-arriving data handling beyond the overlap window.** An edit to
+5. **No late-arriving data handling beyond the overlap window.** An edit to
    a request older than `watermark - 24h` that does not bump `:updated_at`
    would be missed.
-5. **Quality rules are a fixed contract.** No anomaly detection or
+6. **Quality rules are a fixed contract.** No anomaly detection or
    distribution drift checks; a novel corruption passes until a rule is
    added.
-6. **Gold is a full rebuild.** Simple and idempotent, but O(Silver) every
+7. **Gold is a full rebuild.** Simple and idempotent, but O(Silver) every
    run - it would not scale to a multi-year history.
-7. **Python UDF for quality rules.** Row-at-a-time, a few seconds at this
+8. **Python UDF for quality rules.** Row-at-a-time, a few seconds at this
    volume. The tradeoff bought one testable copy of the logic instead of two
    that can drift.
-8. **Schema drift is logged, not handled.** A new API field is detected and
+9. **Schema drift is logged, not handled.** A new API field is detected and
    warned about, and survives inside `raw_record`, but gets no column until
    someone adds it.
-9. **No partitioning or Z-ordering.** Unnecessary at tens of thousands of
+10. **No partitioning or Z-ordering.** Unnecessary at a few hundred thousand
    rows; required at hundreds of millions.
-10. **Timestamps are naive.** See assumption 6 - DST can shift a resolution
+11. **Timestamps are naive.** See assumption 6 - DST can shift a resolution
     time by an hour.
-11. **Measured quality figures are a pre-flight sample**, taken from a
-    laptop against the real API. The authoritative numbers come from
-    `ops.pipeline_run_log` and `silver.quarantine` after a real run.
 12. **`429` and `Retry-After` handling is unit-tested, not field-verified.**
     Phase 0 reproduced `503` repeatedly but never a `429`, so that path is
     proven by tests rather than claimed as observed.
@@ -702,8 +787,8 @@ circuit breaker that fails fast if a window returns implausibly many rows
 2. Trigger a run; while it runs, walk through pagination, backoff and the
    two MERGE strategies
 3. Show Bronze, Silver, `quarantine`, Gold, and `pipeline_run_log`
-4. Re-run: **0 inserted, 0 updated**. Then a later-window run showing
-   genuine inserts and updates
-5. Run queries 1, 3 and 5
-6. State the limits honestly - Free Edition, 7-day window - and pause the
-   schedule
+4. Re-run: Bronze `rows_skipped` for the overlap, Silver `rows_updated`
+   for changed requests, and the distinct-key check - no duplicates
+5. Open the `rpt_*` tables written by task 5 (queries 1, 3 and 5)
+6. State the limits honestly - Free Edition, 2-day update window - and
+   pause the schedule

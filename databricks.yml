@@ -8,7 +8,7 @@
 # If the CLI is not usable on your workspace (Free Edition can be
 # restrictive), create the job in the UI instead and keep
 # jobs/nyc311_pipeline_job.json as the reference definition. Both describe
-# the same four tasks in the same order.
+# the same five tasks in the same order.
 
 bundle:
   name: nyc311_pipeline
@@ -118,6 +118,24 @@ resources:
           # transient one, so retrying it repeatedly just hides the signal.
           max_retries: 1
           min_retry_interval_millis: 60000
+          timeout_seconds: 900
+
+        # ---------------------------------------------------------------
+        # 5. Business queries - the 5 answers from queries.sql, saved
+        # ---------------------------------------------------------------
+        - task_key: business_queries
+          depends_on:
+            - task_key: assertions_summary
+          description: >-
+            Run the 5 analysis queries from queries.sql and save each answer
+            as a gold.rpt_* report table. Runs after the assertions, so
+            reports are only rebuilt from data that passed every check.
+          notebook_task:
+            notebook_path: ./notebooks/05_business_queries.py
+            source: GIT
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
           timeout_seconds: 900
 
       git_source:

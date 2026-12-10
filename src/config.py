@@ -22,8 +22,17 @@ PAGE_SIZE = 10_000
 MAX_PAGES = 200
 
 # Stable sort key for $offset paging. Paging without $order is undefined in
-# Socrata and can silently skip or repeat rows across pages.
-ORDER_BY = "unique_key"
+# Socrata and can silently skip or repeat rows across pages. :id (the
+# Socrata row id) is unique, so the order is total and therefore stable.
+#
+# Ordered by the cursor column first, NOT by unique_key. Measured on
+# 2026-12-10 against a 2-day :updated_at window (441,518 rows):
+#   $order=unique_key            1,000 rows in 90s, deeper pages timed out
+#   $order=:id                   timed out (180s) on the first page
+#   $order=:updated_at,:id      10,000 rows in 17s, still 22s at offset 200k
+# Sorting by the column the $where filters on lets the server walk the
+# filtered rows in order instead of sorting all of them per page.
+ORDER_BY = ":updated_at,:id"
 
 # $select=:*,* returns Socrata system fields (:id, :created_at, :updated_at,
 # :version) alongside the normal data fields. Verified working on this
@@ -52,14 +61,15 @@ USER_AGENT = "upperthrust-nyc311-pipeline/1.0"
 # --------------------------------------------------------------------------
 # Load window
 # --------------------------------------------------------------------------
-# Measured against the live API on 2026-12-09:
+# Measured against the live API on 2026-12-09 (by created_date):
 #   created_date >= now-30d  ->  329,811 rows   (too heavy for Free Edition)
-#   created_date >= now-7d   ->   67,585 rows   (~7 pages, ~minutes)
+#   created_date >= now-7d   ->   67,585 rows
 # The cursor is :updated_at, not created_date, so a window holds more rows
 # than the created_date counts above suggest: on 2026-12-10 a 5-day initial
 # window (7 lookback - 2 offset) passed 80,000 rows and page 9 timed out.
-# 4 days gives a 2-day initial window (~30-40k rows, ~4 pages), which stays
-# well clear of the deep offsets where the API slows down.
+# 4 days gives a 2-day initial window. That still held 441,518 rows on
+# 2026-12-10: the city's daily refresh re-touches ~200k existing rows a day,
+# so an :updated_at window is far bigger than a created_date one.
 LOOKBACK_DAYS = 4
 
 # Re-read this many hours before the stored watermark on every run. Covers

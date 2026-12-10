@@ -4,7 +4,7 @@
     "CLI / Asset Bundles are not usable on the workspace. Create the job in",
     "Workflows, or import this JSON via 'Jobs > ... > Edit as JSON'.",
     "",
-    "Mirrors databricks.yml exactly: same four tasks, same order, same",
+    "Mirrors databricks.yml exactly: same five tasks, same order, same",
     "retry policy. No cluster spec - Free Edition is serverless-only, and",
     "notebook tasks default to serverless compute.",
     "",
@@ -86,6 +86,19 @@
       },
       "max_retries": 1,
       "min_retry_interval_millis": 60000,
+      "timeout_seconds": 900
+    },
+    {
+      "task_key": "business_queries",
+      "description": "Run the 5 analysis queries from queries.sql and save each answer as a gold.rpt_* report table.",
+      "depends_on": [{ "task_key": "assertions_summary" }],
+      "notebook_task": {
+        "notebook_path": "notebooks/05_business_queries",
+        "source": "GIT"
+      },
+      "max_retries": 2,
+      "min_retry_interval_millis": 60000,
+      "retry_on_timeout": true,
       "timeout_seconds": 900
     }
   ]

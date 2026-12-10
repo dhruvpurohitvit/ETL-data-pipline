@@ -7,8 +7,8 @@ Two things this module is careful about:
 
 1. Pagination correctness. Socrata $offset paging is only stable if you also
    pass $order; without it the server may return rows in a different order
-   per page, silently skipping and duplicating records. We always order by
-   unique_key.
+   per page, silently skipping and duplicating records. We always pass
+   config.ORDER_BY (:updated_at,:id - see config.py for why not unique_key).
 
 2. Honest failure. If a page cannot be fetched after all retries we raise
    IncompleteFetchError. The caller must NOT advance the watermark on an

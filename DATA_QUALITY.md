@@ -105,6 +105,37 @@ every metric.
 
 ## 4. Real measured results
 
+### First full run on Databricks (2026-12-10)
+
+The authoritative numbers, read from `ops.pipeline_run_log` and
+`silver.quarantine` after the first successful job run on Databricks Free
+Edition. Window: everything **updated** between 2026-12-06 and 2026-12-08.
+
+| Stage | Read | Written | Notes |
+|---|---|---|---|
+| Bronze | 441,875 | 441,734 inserted | **141 duplicate observations skipped**: rows the API returned twice in identical state. The `(unique_key, record_hash)` MERGE absorbed them. |
+| Silver | 441,734 | 441,729 inserted | **5 rejected** to quarantine |
+| Gold | 441,729 | 441,729 facts | Every Silver row became exactly one fact |
+| Assertions | 14 checks | 14 passed | |
+
+Row accounting balanced exactly: `441,734 = 441,729 inserted + 0 updated +
+0 skipped + 5 rejected`.
+
+| Rule | Severity | Records | Outcome |
+|---|---|---|---|
+| `closed_before_created` | `error` | 5 | Rejected, kept in quarantine with reason |
+| `invalid_zip_format` | `warning` | 2 | Kept in Silver with the ZIP nulled |
+
+So quarantine holds 7 violations but only 5 rejections - the two bad ZIPs
+are warnings. 26 requests (0.01%) have no borough and appear as `UNKNOWN`
+in query 1 rather than being dropped.
+
+The same pattern as the pre-flight sample below, at 70 times the volume:
+critical rules never fired, coordinates were all inside NYC, and the only
+rejections were closures stamped before creation.
+
+### Pre-flight sample (2026-12-09)
+
 Measured **2026-12-09** by running the **actual pipeline** end to end -
 Bronze MERGE, the quality UDF, Silver MERGE, Gold rebuild and all
 assertions - over **6,000 real records** fetched from the live API
@@ -113,9 +144,8 @@ assertions - over **6,000 real records** fetched from the live API
 > Scope of this measurement: a real pipeline run on real data, executed on
 > local Spark 3.4 + Delta 2.4 rather than in Databricks. The numbers below
 > are read out of `pipeline_run_log` and `quarantine` exactly as they will
-> be in the workspace, but they cover a 6,000-record slice, not the full
-> 7-day window (~67,585 rows). Re-check after the first Databricks run;
-> section 6 has the queries. The dataset changes daily.
+> be in the workspace, but they cover a 6,000-record slice. The first
+> Databricks run above supersedes them. The dataset changes daily.
 
 ### Outcome
 

@@ -1,18 +1,20 @@
 # Screenshots
 
-Evidence for the demo. Capture these after a clean run.
+Evidence for the demo, from Databricks Free Edition. Shown inline in the
+main [README](../../README.md#screenshots).
 
-| File | Shows |
-|---|---|
-| `01_job_task_graph.png` | The four-task DAG in Workflows |
-| `02_job_run_success.png` | A green end-to-end run with durations |
-| `03_api_page_log.png` | Multiple pages with offsets and retries |
-| `04_bronze_rerun_zero.png` | Second run: 0 inserted, 0 updated |
-| `05_quarantine_rows.png` | Real quarantined records with reasons |
-| `06_gold_star_schema.png` | Fact joined to all four dimensions |
-| `07_run_log.png` | `ops.pipeline_run_log` row counts per task |
-| `08_retry_visible.png` | A deliberate failure and its retry |
-| `09_query_results.png` | Output of 2-3 queries from `queries.sql` |
+| File | Shows | Status |
+|---|---|---|
+| `01_job_task_graph.png` | The task graph in Workflows | Done |
+| `02_job_run_success.png` | A green end-to-end run with durations | Done |
+| `03_api_page_log.png` | Multiple pages with offsets and retries | To capture |
+| `04_rerun_no_duplicates.png` | Second run: Bronze `rows_skipped`, Silver `rows_updated`, distinct-key check | To capture |
+| `05_quarantine_summary.png` | Quarantined records by rule | Done |
+| `06_business_queries_task.png` | Task 5 output: the five `rpt_*` answers | To capture |
+| `07_run_log.png` | `ops.pipeline_run_log` row counts per task | Done |
+| `08_retry_visible.png` | Ingest on attempt 2 after a real timeout | Done |
+| `09_query_results.png` | Query 1, requests by borough | Done |
+| `10_catalog_schemas.png` | Bronze, Silver, Gold and Ops schemas in Unity Catalog | Done |
 
 **Before capturing: make sure no token is visible** - not in a notebook
 cell, not in a URL, not in an environment variable panel. Notebook
