@@ -722,11 +722,3 @@ The retry is real. The first attempt timed out on page 9 (`IncompleteFetchError`
 | Screenshots of successful runs | [Screenshots](#screenshots), `docs/screenshots/` |
 | No secrets committed | [Secrets and security](#secrets-and-security) |
 
-## Demo script
-
-1. Walk through this README's diagram and the Job task graph (1 minute).
-2. Click **Run now**. While it runs, explain pagination, backoff, the watermark and the two MERGE strategies.
-3. Show Bronze, Silver, `quarantine`, Gold and `pipeline_run_log`.
-4. Show the re-run evidence: Bronze `rows_skipped`, Silver `rows_updated`, and the distinct-key check.
-5. Open the dashboard: the Overview page, then the Answers page.
-6. State the limits plainly (Free Edition, 2-day update window), then pause the schedule.
