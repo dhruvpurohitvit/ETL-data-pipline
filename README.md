@@ -605,17 +605,29 @@ Both were fixed before the first Databricks run.
 
 ## Screenshots
 
-From the first successful run on Databricks Free Edition, 2026-12-10.
+From real runs on Databricks Free Edition, 2026-12-10.
 
 | | |
 |---|---|
 | Job task graph | ![Job task graph](docs/screenshots/01_job_task_graph.png) |
-| Successful run, all tasks green | ![Successful run](docs/screenshots/02_job_run_success.png) |
+| Second run: all five tasks green in 7 min 07 s | ![Successful run](docs/screenshots/02_job_run_success.png) |
+| Second run is incremental: row counts per task | ![Rerun run log](docs/screenshots/04_rerun_run_log.png) |
 | Retry in action: ingest on attempt 2 | ![Retry](docs/screenshots/08_retry_visible.png) |
 | Row counts per task (`ops.pipeline_run_log`) | ![Run log](docs/screenshots/07_run_log.png) |
 | Quarantine by rule | ![Quarantine](docs/screenshots/05_quarantine_summary.png) |
 | Question 1, requests by borough | ![Query results](docs/screenshots/09_query_results.png) |
 | Bronze, Silver, Gold and Ops schemas in Unity Catalog | ![Catalog](docs/screenshots/10_catalog_schemas.png) |
+
+**The second run proves the incremental design.** Its numbers reconcile exactly:
+
+| Task | Read | Inserted | Skipped | Rejected | Meaning |
+|---|---|---|---|---|---|
+| ingest_bronze | 138,273 | 121,252 | 17,021 | 0 | The 24-hour overlap re-read 17,021 observations already in Bronze. The `(unique_key, record_hash)` MERGE ignored them. |
+| silver_transform | 121,252 | 120,527 | 454 | 271 | 454 requests were already held in the same or a newer state. 271 failed critical rules and went to quarantine. |
+| gold_model | 562,256 | 562,256 | 0 | 0 | 441,729 from run 1 + 120,527 new = 562,256. |
+| business_queries | 10 | 155 | 0 | 0 | 10 report tables (155 rows) plus `rpt_business_answers`. |
+
+After the second run, Silver holds 562,256 rows and 562,256 distinct `unique_key` values: no duplicates. Silver `rows_updated` is 0 because an update needs changed content *and* a newer `:updated_at`. Socrata bulk re-stamps change the timestamp but not the content, so the record hash absorbs them. Runtime fell from 27 min 51 s (run 1, first full load, before the `$order` fix) to 7 min 07 s.
 
 The retry is real. The first attempt timed out on page 9 (`IncompleteFetchError`), the watermark did not move, and the automatic retry completed the load. That failure led to the `$order` change described under [Source and API](#source-and-api).
 
