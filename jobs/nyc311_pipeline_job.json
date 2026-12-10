@@ -46,7 +46,7 @@
         "source": "GIT"
       },
       "max_retries": 2,
-      "min_retry_interval_millis": 300000,
+      "min_retry_interval_millis": 180000,
       "retry_on_timeout": true,
       "timeout_seconds": 3600
     },
@@ -59,7 +59,7 @@
         "source": "GIT"
       },
       "max_retries": 2,
-      "min_retry_interval_millis": 300000,
+      "min_retry_interval_millis": 180000,
       "retry_on_timeout": true,
       "timeout_seconds": 1800
     },
@@ -72,7 +72,7 @@
         "source": "GIT"
       },
       "max_retries": 2,
-      "min_retry_interval_millis": 300000,
+      "min_retry_interval_millis": 180000,
       "retry_on_timeout": true,
       "timeout_seconds": 1800
     },

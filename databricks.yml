@@ -60,11 +60,11 @@ resources:
           notebook_task:
             notebook_path: ./notebooks/01_bronze_ingest.py
             source: GIT
-          # 2 retries, 5 minutes apart. The API's 429s and 503s are usually
+          # 2 retries, 3 minutes apart. The API's 429s and 503s are usually
           # transient, and the client already retries per page - this is the
           # outer safety net for a whole-task failure.
           max_retries: 2
-          min_retry_interval_millis: 300000
+          min_retry_interval_millis: 180000
           retry_on_timeout: true
           # Generous: a 7-day window is ~7 pages, but a throttled API can
           # make that slow. Fails rather than burning quota indefinitely.
@@ -83,7 +83,7 @@ resources:
             notebook_path: ./notebooks/02_silver_transform.py
             source: GIT
           max_retries: 2
-          min_retry_interval_millis: 300000
+          min_retry_interval_millis: 180000
           retry_on_timeout: true
           timeout_seconds: 1800
 
@@ -98,7 +98,7 @@ resources:
             notebook_path: ./notebooks/03_gold_model.py
             source: GIT
           max_retries: 2
-          min_retry_interval_millis: 300000
+          min_retry_interval_millis: 180000
           retry_on_timeout: true
           timeout_seconds: 1800
 

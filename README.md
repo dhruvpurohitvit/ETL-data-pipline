@@ -163,9 +163,9 @@ Go to **Jobs & Pipelines -> Create -> Job** and name it `nyc311_pipeline`. Add f
 
 | # | Task name | Notebook | Depends on | Retries | Retry interval | Timeout |
 |---|---|---|---|---|---|---|
-| 1 | `ingest_bronze` | `01_bronze_ingest` | - | 2 | 5 min | 60 min |
-| 2 | `silver_transform` | `02_silver_transform` | `ingest_bronze` | 2 | 5 min | 30 min |
-| 3 | `gold_model` | `03_gold_model` | `silver_transform` | 2 | 5 min | 30 min |
+| 1 | `ingest_bronze` | `01_bronze_ingest` | - | 2 | 3 min | 60 min |
+| 2 | `silver_transform` | `02_silver_transform` | `ingest_bronze` | 2 | 3 min | 30 min |
+| 3 | `gold_model` | `03_gold_model` | `silver_transform` | 2 | 3 min | 30 min |
 | 4 | `assertions_summary` | `04_assertions_summary` | `gold_model` | 1 | 1 min | 15 min |
 | 5 | `business_queries` | `05_business_queries` | `assertions_summary` | 2 | 1 min | 15 min |
 
@@ -541,7 +541,7 @@ The rules exist once, in plain Python ([`src/quality.py`](src/quality.py)), appl
 | Setting | Value | Why |
 |---|---|---|
 | Schedule | Daily 06:15 `America/New_York` | After the City's overnight refresh (observed `max(:updated_at)` at 02:32 ET) |
-| Retries | 2 per task, 5 min apart; 1 for assertions | API errors are usually transient; a failed assertion is a real data problem, so repeating it only hides the signal |
+| Retries | 2 per task, 3 min apart (1 min for the last two); 1 for assertions. Serverless auto-optimization off, so these are the only retries | API errors are usually transient; a failed assertion is a real data problem, so repeating it only hides the signal |
 | Timeouts | 60 / 30 / 30 / 15 / 15 min | Fail rather than burn quota on a stuck API |
 | Concurrency | 1 run at a time | Concurrent runs would read overlapping windows and race on the watermark |
 | Notifications | Email on failure | |
