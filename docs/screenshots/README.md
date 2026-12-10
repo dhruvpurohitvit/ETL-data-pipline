@@ -10,7 +10,7 @@ main [README](../../README.md#screenshots).
 | `03_api_page_log.png` | Multiple pages with offsets and retries | To capture |
 | `04_rerun_no_duplicates.png` | Second run: Bronze `rows_skipped`, Silver `rows_updated`, distinct-key check | To capture |
 | `05_quarantine_summary.png` | Quarantined records by rule | Done |
-| `06_business_queries_task.png` | Task 5 output: the five `rpt_*` answers | To capture |
+| `06_business_answers.png` | `rpt_business_answers`: each question, its Gold tables and its answer | To capture |
 | `07_run_log.png` | `ops.pipeline_run_log` row counts per task | Done |
 | `08_retry_visible.png` | Ingest on attempt 2 after a real timeout | Done |
 | `09_query_results.png` | Query 1, requests by borough | Done |

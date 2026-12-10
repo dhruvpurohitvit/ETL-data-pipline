@@ -2,19 +2,24 @@
 # MAGIC %md
 # MAGIC # 05 - Business queries
 # MAGIC
-# MAGIC Runs the 5 analysis queries from `queries.sql` and saves each answer
-# MAGIC as a report table in the Gold schema, so every scheduled run leaves
-# MAGIC fresh answers that anyone can open, query or put on a dashboard:
+# MAGIC The last task of the job. Runs the 5 analysis queries from
+# MAGIC `queries.sql` and leaves two kinds of output in the Gold schema:
 # MAGIC
-# MAGIC | Table | Question |
-# MAGIC |---|---|
-# MAGIC | `rpt_requests_by_borough` | Which borough files the most requests? |
-# MAGIC | `rpt_resolution_by_agency` | Which agencies take longest to close requests? |
-# MAGIC | `rpt_open_backlog` | Where is the open backlog, and how old is it? |
-# MAGIC | `rpt_top_complaint_types` | What are the top complaints, and when do they peak? |
-# MAGIC | `rpt_top_zips` | Which ZIPs file the most, and about what? |
+# MAGIC 1. **`rpt_business_answers`** - one row per question: the question, the
+# MAGIC    Gold tables the query reads, and the answer in a plain sentence.
+# MAGIC    Start here.
+# MAGIC 2. **One report table per question** - the full result behind each
+# MAGIC    answer:
 # MAGIC
-# MAGIC Runs after the assertions task, so reports are only rebuilt from data
+# MAGIC | # | Question | Report table |
+# MAGIC |---|---|---|
+# MAGIC | 1 | Which borough has the most 311 requests? | `rpt_requests_by_borough` |
+# MAGIC | 2 | Which agencies take the longest to close a request? | `rpt_resolution_by_agency` |
+# MAGIC | 3 | Where is the open backlog, and how old is it? | `rpt_open_backlog` |
+# MAGIC | 4 | What are the most common complaints, and when do they peak? | `rpt_top_complaint_types` |
+# MAGIC | 5 | Which ZIP codes file the most requests, and about what? | `rpt_top_zips` |
+# MAGIC
+# MAGIC Runs after the assertions task, so answers are only rebuilt from data
 # MAGIC that passed every check. `queries.sql` is read at run time: there is
 # MAGIC no second copy of the SQL to drift out of step.
 
@@ -73,12 +78,38 @@ spark.sql(f"USE CATALOG {config.CATALOG}")
 spark.sql(f"USE SCHEMA {config.GOLD_SCHEMA}")
 
 with monitoring.RunLogger(spark, run_id, "business_queries") as logger:
+    answers = []
     total_rows = 0
-    for target, statement in statements:
+    for question_no, (report, (target, statement), query) in enumerate(
+        zip(reports.REPORTS, statements, queries), start=1
+    ):
         spark.sql(statement)
-        rows = spark.table(target).count()
-        total_rows += rows
-        print(f"{target:60s} {rows:>6,} rows")
+        # Read back in the query's own ORDER BY - a saved table does not
+        # keep row order, and the answer wording relies on it (first row =
+        # biggest, slowest...).
+        rows = [r.asDict() for r in spark.sql(query).collect()]
+        answers.append(reports.build_answer(question_no, report, query, rows))
+        total_rows += len(rows)
+        print(f"Q{question_no}  {target:55s} {len(rows):>4} rows")
+
+    answers_table = config.table(config.GOLD_SCHEMA, reports.ANSWERS_TABLE)
+    (
+        spark.createDataFrame(answers)
+        .selectExpr(
+            "CAST(question_no AS INT) AS question_no",
+            "question",
+            "answer",
+            "gold_tables_used",
+            "report_table",
+            "CAST(result_rows AS INT) AS result_rows",
+            f"'{run_id}' AS run_id",
+            "current_timestamp() AS generated_at",
+        )
+        .write.mode("overwrite")
+        .option("overwriteSchema", "true")
+        .saveAsTable(answers_table)
+    )
+    print(f"\nanswers written to {answers_table}")
 
     # rows_read = queries run, rows_inserted = report rows written.
     logger.set_counts(rows_read=len(statements), rows_inserted=total_rows)
@@ -87,8 +118,26 @@ with monitoring.RunLogger(spark, run_id, "business_queries") as logger:
 
 # MAGIC %md
 # MAGIC ## The answers
-# MAGIC Shown from the queries themselves rather than the saved tables, because
-# MAGIC a table does not keep the ORDER BY of the query that created it.
+# MAGIC The same text is in `rpt_business_answers`, so it can be read later
+# MAGIC without opening this run.
+
+# COMMAND ----------
+
+for a in answers:
+    print(f"Q{a['question_no']}. {a['question']}")
+    print(f"    Gold tables : {a['gold_tables_used']}")
+    print(f"    Full result : {a['report_table']}  ({a['result_rows']} rows)")
+    print(f"    Answer      : {a['answer']}")
+    print()
+
+# COMMAND ----------
+
+display(spark.table(answers_table).orderBy("question_no"))
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## The full result behind each answer
 
 # COMMAND ----------
 
