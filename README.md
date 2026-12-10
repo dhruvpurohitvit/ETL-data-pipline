@@ -51,7 +51,7 @@ It works like a factory line for data:
 
 1. **Collect.** Download the latest requests from the City's API, page by page.
 2. **Store the raw copy.** Save exactly what arrived, untouched, so nothing is ever lost.
-3. **Clean and check.** Fix data types, treat fake blanks like "N/A" as real blanks, and run 10 quality rules. Records that fail are not deleted: they go to a **quarantine** table with the reason.
+3. **Clean and check.** Fix data types, treat fake blanks like "N/A" as real blanks, and run 12 quality rules. Records that fail are not deleted: they go to a **quarantine** table with the reason.
 4. **Organise for analysis.** Reshape the clean data into a **star schema**: one central table of requests, surrounded by lookup tables for agency, complaint type, location and date.
 5. **Verify.** Run 14 automatic checks, such as "no request appears twice". If any check fails, the run is marked failed instead of quietly passing bad data on.
 6. **Answer questions.** Run 10 business queries, save each answer as a table and as a plain-English sentence, and show them on a dashboard.
@@ -89,7 +89,7 @@ Every day it collects **only what is new or changed** since the last run. That i
 Take one real request: *"Noise - Residential, loud music, Brooklyn 11226, handled by NYPD, opened 23:10, closed 01:45."*
 
 1. **Ingest.** The pipeline asks the API for everything updated since its bookmark, 10,000 rows per page. Our request arrives on page 3 and is saved to **Bronze** exactly as received, with a fingerprint (a hash) of its contents.
-2. **Clean.** In **Silver**, text dates become real timestamps and "N/A" becomes a proper blank. The 10 rules run. This request passes, so it is stored as one clean row. Had it been closed *before* it was opened, it would have gone to **quarantine** with the reason `closed_before_created`.
+2. **Clean.** In **Silver**, text dates become real timestamps and "N/A" becomes a proper blank. The 12 rules run. This request passes, so it is stored as one clean row. Had it been closed *before* it was opened, it would have gone to **quarantine** with the reason `closed_before_created`.
 3. **Model.** In **Gold**, it becomes one row in `fact_service_requests`, linked to NYPD in `dim_agency`, "Noise - Residential" in `dim_complaint_type`, Brooklyn 11226 in `dim_location` and its date in `dim_date`. Its resolution time, 2.6 hours, is calculated once here.
 4. **Verify.** The checks confirm it appears exactly once and that every link points to a real dimension row.
 5. **Answer.** It now counts toward "Brooklyn's requests", "NYPD's median resolution time" and "top complaint types".
@@ -315,7 +315,7 @@ ETL-data-pipline/
 |   |-- api_client.py          Talks to the API: pagination, retries, backoff, rate limits, page logging
 |   |-- incremental.py         The bookmark: reads and advances the watermark, computes each run's window
 |   |-- bronze.py              Lands raw records, fingerprints each one, MERGEs without duplicates
-|   |-- quality.py             The 10 data quality rules, in plain Python so they are unit tested
+|   |-- quality.py             The 11 record-level quality rules, in plain Python so they are unit tested
 |   |-- silver.py              Cleaning and typing, quarantine, MERGE into the clean table
 |   |-- gold.py                Builds the star schema: one fact table and four dimensions
 |   |-- monitoring.py          Run log, page log, and RunLogger (logs success or failure for every task)
@@ -373,7 +373,7 @@ flowchart LR
     subgraph COMPUTE["2 - Compute: Databricks Job on serverless, daily 06:15 NY"]
         direction TB
         T1["Task 1 ingest_bronze<br/>api_client.py<br/>paged, ordered, retried"]
-        T2["Task 2 silver_transform<br/>quality.py: 10 rules<br/>silver.py: MERGE"]
+        T2["Task 2 silver_transform<br/>quality.py: 12 rules<br/>silver.py: MERGE"]
         T3["Task 3 gold_model<br/>gold.py: star schema"]
         T4["Task 4 assertions_summary<br/>14 checks, fail fast"]
         T5["Task 5 business_queries<br/>queries.sql: 10 questions"]
@@ -427,7 +427,7 @@ sequenceDiagram
         A-->>J: rows (retry with backoff on 429 / 5xx / timeout)
     end
     J->>B: MERGE on (unique_key, record_hash): overlap rows skipped
-    J->>S: 10 quality rules, then MERGE on unique_key
+    J->>S: 12 quality rules, then MERGE on unique_key
     J->>S: failed rows -> quarantine with reason
     J->>W: advance watermark (only after Bronze and Silver succeed)
     J->>G: rebuild star schema, 14 assertions, 10 report tables
@@ -545,7 +545,7 @@ Before deploying, the whole pipeline was replayed on local Spark 3.4 + Delta 2.4
 
 Full rules, thresholds, valid nulls and measured results: **[DATA_QUALITY.md](DATA_QUALITY.md)**.
 
-There are 10 record-level rules at three severities:
+There are 12 rules at three severities: 11 checked on each record in `quality.py`, plus one batch rule in `silver.py` for a key seen twice in one load. 7 reject and 5 warn:
 
 - `critical` / `error`: **rejected**. The record is not in Silver; it is in `quarantine` with the rule, reason, severity and full original payload.
 - `warning`: **kept** in Silver with the one bad field nulled, and still logged to `quarantine`.
@@ -654,7 +654,7 @@ From real runs on Databricks Free Edition, 2026-12-10.
 | Task | Read | Inserted | Skipped | Rejected | Meaning |
 |---|---|---|---|---|---|
 | ingest_bronze | 138,273 | 121,252 | 17,021 | 0 | The 24-hour overlap re-read 17,021 observations already in Bronze. The `(unique_key, record_hash)` MERGE ignored them. |
-| silver_transform | 121,252 | 120,527 | 454 | 271 | 454 requests were already held in the same or a newer state. 271 failed critical rules and went to quarantine. |
+| silver_transform | 121,252 | 120,527 | 454 | 271 | 454 requests were already held in the same or a newer state. 271 failed a rejecting rule (critical or error) and went to quarantine. |
 | gold_model | 562,256 | 562,256 | 0 | 0 | 441,729 from run 1 + 120,527 new = 562,256. |
 | business_queries | 10 | 155 | 0 | 0 | 10 report tables (155 rows) plus `rpt_business_answers`. |
 
