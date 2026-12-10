@@ -1,0 +1,1672 @@
+{
+  "datasets": [
+    {
+      "name": "kpi",
+      "displayName": "Headline numbers",
+      "queryLines": [
+        "SELECT\n",
+        "  COUNT(*) AS total_requests,\n",
+        "  COUNT_IF(NOT is_closed) AS open_requests,\n",
+        "  ROUND(100.0 * COUNT_IF(is_closed) / COUNT(*), 1) AS pct_closed,\n",
+        "  ROUND(PERCENTILE_APPROX(resolution_hours, 0.5), 1) AS median_hours_to_close,\n",
+        "  ROUND(100.0 * COUNT_IF(resolution_hours <= 168)\n",
+        "        / NULLIF(COUNT(resolution_hours), 0), 1) AS pct_closed_within_7_days\n",
+        "FROM workspace.nyc311_gold.fact_service_requests\n"
+      ]
+    },
+    {
+      "name": "dq",
+      "displayName": "Rejected records",
+      "queryLines": [
+        "SELECT COUNT(DISTINCT unique_key) AS rejected_records\n",
+        "FROM workspace.nyc311_silver.quarantine\n",
+        "WHERE is_rejected\n"
+      ]
+    },
+    {
+      "name": "quarantine",
+      "displayName": "Quarantine by rule",
+      "queryLines": [
+        "SELECT rule_name, severity, COUNT(*) AS violations\n",
+        "FROM workspace.nyc311_silver.quarantine\n",
+        "GROUP BY rule_name, severity\n"
+      ]
+    },
+    {
+      "name": "runlog",
+      "displayName": "Recent task runs",
+      "queryLines": [
+        "SELECT started_at, run_id, task_name, status, rows_read, rows_inserted,\n",
+        "       rows_updated, rows_skipped, rows_rejected, ROUND(duration_s) AS seconds\n",
+        "FROM workspace.nyc311_ops.pipeline_run_log\n",
+        "ORDER BY started_at DESC\n",
+        "LIMIT 30\n"
+      ]
+    },
+    {
+      "name": "answers",
+      "displayName": "Business answers",
+      "queryLines": [
+        "SELECT question_no, question, answer, gold_tables_used, report_table\n",
+        "FROM workspace.nyc311_gold.rpt_business_answers\n"
+      ]
+    },
+    {
+      "name": "q1",
+      "displayName": "Q1 Requests by borough",
+      "queryLines": [
+        "SELECT * FROM workspace.nyc311_gold.rpt_requests_by_borough\n"
+      ]
+    },
+    {
+      "name": "q2",
+      "displayName": "Q2 Resolution by agency",
+      "queryLines": [
+        "SELECT * FROM workspace.nyc311_gold.rpt_resolution_by_agency\n"
+      ]
+    },
+    {
+      "name": "q3",
+      "displayName": "Q3 Open backlog",
+      "queryLines": [
+        "SELECT * FROM workspace.nyc311_gold.rpt_open_backlog\n"
+      ]
+    },
+    {
+      "name": "q4",
+      "displayName": "Q4 Top complaint types",
+      "queryLines": [
+        "SELECT * FROM workspace.nyc311_gold.rpt_top_complaint_types\n"
+      ]
+    },
+    {
+      "name": "q5",
+      "displayName": "Q5 Top ZIP codes",
+      "queryLines": [
+        "SELECT * FROM workspace.nyc311_gold.rpt_top_zips\n"
+      ]
+    },
+    {
+      "name": "q6",
+      "displayName": "Q6 Agency service level",
+      "queryLines": [
+        "SELECT * FROM workspace.nyc311_gold.rpt_agency_sla\n"
+      ]
+    },
+    {
+      "name": "q7",
+      "displayName": "Q7 Channel mix by borough",
+      "queryLines": [
+        "SELECT * FROM workspace.nyc311_gold.rpt_channel_mix_by_borough\n"
+      ]
+    },
+    {
+      "name": "q8",
+      "displayName": "Q8 Slowest complaint types",
+      "queryLines": [
+        "SELECT * FROM workspace.nyc311_gold.rpt_slowest_complaint_types\n"
+      ]
+    },
+    {
+      "name": "q9",
+      "displayName": "Q9 Borough equity",
+      "queryLines": [
+        "SELECT * FROM workspace.nyc311_gold.rpt_borough_equity\n"
+      ]
+    },
+    {
+      "name": "q10",
+      "displayName": "Q10 Opened vs closed",
+      "queryLines": [
+        "SELECT * FROM workspace.nyc311_gold.rpt_daily_opened_vs_closed\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# NYC 311 Service Requests",
+                "Requests updated in the pipeline's load window. Refreshed by every run of the `nyc311_pipeline` job. Source: NYC Open Data, dataset `erm2-nwe9`."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "sum(total_requests)",
+                      "expression": "SUM(`total_requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_requests)",
+                  "displayName": "Requests"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Requests"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_open",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "sum(open_requests)",
+                      "expression": "SUM(`open_requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(open_requests)",
+                  "displayName": "Open backlog"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Open backlog"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_closed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "sum(pct_closed)",
+                      "expression": "SUM(`pct_closed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(pct_closed)",
+                  "displayName": "% closed"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% closed"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_median",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "sum(median_hours_to_close)",
+                      "expression": "SUM(`median_hours_to_close`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(median_hours_to_close)",
+                  "displayName": "Median hours to close"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Median hours to close"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_sla",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "sum(pct_closed_within_7_days)",
+                      "expression": "SUM(`pct_closed_within_7_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(pct_closed_within_7_days)",
+                  "displayName": "% closed within 7 days"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% closed within 7 days"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rejected",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dq",
+                  "fields": [
+                    {
+                      "name": "sum(rejected_records)",
+                      "expression": "SUM(`rejected_records`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(rejected_records)",
+                  "displayName": "Records rejected by quality checks"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Records rejected by quality checks"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "q10_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q10",
+                  "fields": [
+                    {
+                      "name": "calendar_date",
+                      "expression": "`calendar_date`"
+                    },
+                    {
+                      "name": "sum(opened)",
+                      "expression": "SUM(`opened`)"
+                    },
+                    {
+                      "name": "sum(closed)",
+                      "expression": "SUM(`closed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "calendar_date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Calendar Date"
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(opened)",
+                      "displayName": "Opened"
+                    },
+                    {
+                      "fieldName": "sum(closed)",
+                      "displayName": "Closed"
+                    }
+                  ]
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Q10. Is the City keeping up? Requests opened vs closed per day"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "q1_borough",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q1",
+                  "fields": [
+                    {
+                      "name": "borough",
+                      "expression": "`borough`"
+                    },
+                    {
+                      "name": "sum(requests)",
+                      "expression": "SUM(`requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "borough",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "displayName": "Borough"
+                },
+                "y": {
+                  "fieldName": "sum(requests)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Requests"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Q1. Requests by borough"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "q4_types",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q4",
+                  "fields": [
+                    {
+                      "name": "complaint_type",
+                      "expression": "`complaint_type`"
+                    },
+                    {
+                      "name": "sum(total_requests)",
+                      "expression": "SUM(`total_requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "complaint_type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "displayName": "Complaint type"
+                },
+                "y": {
+                  "fieldName": "sum(total_requests)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Requests"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Q4. Most common complaint types"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 11,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "performance",
+      "displayName": "Service performance",
+      "layout": [
+        {
+          "widget": {
+            "name": "q2_agency",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q2",
+                  "fields": [
+                    {
+                      "name": "agency",
+                      "expression": "`agency`"
+                    },
+                    {
+                      "name": "sum(median_resolution_hours)",
+                      "expression": "SUM(`median_resolution_hours`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "agency",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "displayName": "Agency"
+                },
+                "y": {
+                  "fieldName": "sum(median_resolution_hours)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Median hours to close"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Q2. Median hours to close, by agency (closed requests)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "q6_sla",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q6",
+                  "fields": [
+                    {
+                      "name": "agency",
+                      "expression": "`agency`"
+                    },
+                    {
+                      "name": "sum(pct_within_1_day)",
+                      "expression": "SUM(`pct_within_1_day`)"
+                    },
+                    {
+                      "name": "sum(pct_within_7_days)",
+                      "expression": "SUM(`pct_within_7_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "agency",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Agency"
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(pct_within_1_day)",
+                      "displayName": "% within 1 day"
+                    },
+                    {
+                      "fieldName": "sum(pct_within_7_days)",
+                      "displayName": "% within 7 days"
+                    }
+                  ]
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Q6. Service level: share closed within 1 day and 7 days"
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "q8_slowest",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q8",
+                  "fields": [
+                    {
+                      "name": "complaint_type",
+                      "expression": "`complaint_type`"
+                    },
+                    {
+                      "name": "sum(median_days_to_close)",
+                      "expression": "SUM(`median_days_to_close`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "complaint_type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "displayName": "Complaint type"
+                },
+                "y": {
+                  "fieldName": "sum(median_days_to_close)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Median days to close"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Q8. Problems that wait longest for a fix"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "q9_equity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q9",
+                  "fields": [
+                    {
+                      "name": "complaint_type",
+                      "expression": "`complaint_type`"
+                    },
+                    {
+                      "name": "sum(median_resolution_hours)",
+                      "expression": "SUM(`median_resolution_hours`)"
+                    },
+                    {
+                      "name": "borough",
+                      "expression": "`borough`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "complaint_type",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Complaint type"
+                },
+                "y": {
+                  "fieldName": "sum(median_resolution_hours)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Median hours"
+                },
+                "color": {
+                  "fieldName": "borough",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Borough"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Q9. Same complaint, by borough: median hours to close"
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 7,
+            "width": 3,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "demand",
+      "displayName": "Demand and backlog",
+      "layout": [
+        {
+          "widget": {
+            "name": "q3_backlog",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q3",
+                  "fields": [
+                    {
+                      "name": "agency",
+                      "expression": "`agency`"
+                    },
+                    {
+                      "name": "sum(open_requests)",
+                      "expression": "SUM(`open_requests`)"
+                    },
+                    {
+                      "name": "borough",
+                      "expression": "`borough`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "agency",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "displayName": "Agency"
+                },
+                "y": {
+                  "fieldName": "sum(open_requests)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Open requests"
+                },
+                "color": {
+                  "fieldName": "borough",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Borough"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Q3. Open backlog by agency and borough"
+              },
+              "mark": {
+                "layout": "stack"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "q5_zips",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q5",
+                  "fields": [
+                    {
+                      "name": "incident_zip",
+                      "expression": "`incident_zip`"
+                    },
+                    {
+                      "name": "sum(total_requests)",
+                      "expression": "SUM(`total_requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "incident_zip",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "displayName": "ZIP code"
+                },
+                "y": {
+                  "fieldName": "sum(total_requests)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Requests"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Q5. ZIP codes with the most requests"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "q7_channels",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q7",
+                  "fields": [
+                    {
+                      "name": "borough",
+                      "expression": "`borough`"
+                    },
+                    {
+                      "name": "sum(pct_phone)",
+                      "expression": "SUM(`pct_phone`)"
+                    },
+                    {
+                      "name": "sum(pct_online)",
+                      "expression": "SUM(`pct_online`)"
+                    },
+                    {
+                      "name": "sum(pct_mobile)",
+                      "expression": "SUM(`pct_mobile`)"
+                    },
+                    {
+                      "name": "sum(pct_other_or_unknown)",
+                      "expression": "SUM(`pct_other_or_unknown`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "borough",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Borough"
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(pct_phone)",
+                      "displayName": "Phone"
+                    },
+                    {
+                      "fieldName": "sum(pct_online)",
+                      "displayName": "Online"
+                    },
+                    {
+                      "fieldName": "sum(pct_mobile)",
+                      "displayName": "Mobile app"
+                    },
+                    {
+                      "fieldName": "sum(pct_other_or_unknown)",
+                      "displayName": "Other / unknown"
+                    }
+                  ]
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Q7. How people report problems, by borough (% of requests)"
+              },
+              "mark": {
+                "layout": "stack"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 7,
+            "width": 3,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "answers",
+      "displayName": "Answers and pipeline health",
+      "layout": [
+        {
+          "widget": {
+            "name": "answers_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "answers",
+                  "fields": [
+                    {
+                      "name": "question_no",
+                      "expression": "`question_no`"
+                    },
+                    {
+                      "name": "question",
+                      "expression": "`question`"
+                    },
+                    {
+                      "name": "answer",
+                      "expression": "`answer`"
+                    },
+                    {
+                      "name": "gold_tables_used",
+                      "expression": "`gold_tables_used`"
+                    },
+                    {
+                      "name": "report_table",
+                      "expression": "`report_table`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "question_no",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "integer",
+                    "displayAs": "integer",
+                    "visible": true,
+                    "order": 100000,
+                    "title": "#",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "#"
+                  },
+                  {
+                    "fieldName": "question",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100001,
+                    "title": "Question",
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Question"
+                  },
+                  {
+                    "fieldName": "answer",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100002,
+                    "title": "Answer",
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Answer"
+                  },
+                  {
+                    "fieldName": "gold_tables_used",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100003,
+                    "title": "Gold tables used",
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Gold tables used"
+                  },
+                  {
+                    "fieldName": "report_table",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100004,
+                    "title": "Full result",
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Full result"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "The 10 business questions, answered"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "runlog_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "runlog",
+                  "fields": [
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "task_name",
+                      "expression": "`task_name`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "rows_read",
+                      "expression": "`rows_read`"
+                    },
+                    {
+                      "name": "rows_inserted",
+                      "expression": "`rows_inserted`"
+                    },
+                    {
+                      "name": "rows_updated",
+                      "expression": "`rows_updated`"
+                    },
+                    {
+                      "name": "rows_skipped",
+                      "expression": "`rows_skipped`"
+                    },
+                    {
+                      "name": "rows_rejected",
+                      "expression": "`rows_rejected`"
+                    },
+                    {
+                      "name": "seconds",
+                      "expression": "`seconds`"
+                    },
+                    {
+                      "name": "run_id",
+                      "expression": "`run_id`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "started_at",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "datetime",
+                    "displayAs": "datetime",
+                    "visible": true,
+                    "order": 100000,
+                    "title": "Started",
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Started"
+                  },
+                  {
+                    "fieldName": "task_name",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100001,
+                    "title": "Task",
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Task"
+                  },
+                  {
+                    "fieldName": "status",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100002,
+                    "title": "Status",
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "rows_read",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "integer",
+                    "displayAs": "integer",
+                    "visible": true,
+                    "order": 100003,
+                    "title": "Read",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Read"
+                  },
+                  {
+                    "fieldName": "rows_inserted",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "integer",
+                    "displayAs": "integer",
+                    "visible": true,
+                    "order": 100004,
+                    "title": "Inserted",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Inserted"
+                  },
+                  {
+                    "fieldName": "rows_updated",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "integer",
+                    "displayAs": "integer",
+                    "visible": true,
+                    "order": 100005,
+                    "title": "Updated",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Updated"
+                  },
+                  {
+                    "fieldName": "rows_skipped",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "integer",
+                    "displayAs": "integer",
+                    "visible": true,
+                    "order": 100006,
+                    "title": "Skipped",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Skipped"
+                  },
+                  {
+                    "fieldName": "rows_rejected",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "integer",
+                    "displayAs": "integer",
+                    "visible": true,
+                    "order": 100007,
+                    "title": "Rejected",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Rejected"
+                  },
+                  {
+                    "fieldName": "seconds",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "float",
+                    "displayAs": "float",
+                    "visible": true,
+                    "order": 100008,
+                    "title": "Seconds",
+                    "allowSearch": false,
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Seconds"
+                  },
+                  {
+                    "fieldName": "run_id",
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 100009,
+                    "title": "Run id",
+                    "allowSearch": false,
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "displayName": "Run id"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "Pipeline run log: row counts for every task of every run"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "quarantine_rules",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "quarantine",
+                  "fields": [
+                    {
+                      "name": "rule_name",
+                      "expression": "`rule_name`"
+                    },
+                    {
+                      "name": "sum(violations)",
+                      "expression": "SUM(`violations`)"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rule_name",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "displayName": "Rule"
+                },
+                "y": {
+                  "fieldName": "sum(violations)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Violations"
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Severity"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Data quality: quarantined violations by rule"
+              },
+              "mark": {
+                "layout": "stack"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ]
+}

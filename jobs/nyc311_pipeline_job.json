@@ -90,7 +90,7 @@
     },
     {
       "task_key": "business_queries",
-      "description": "Run the 5 analysis queries from queries.sql and save each answer as a gold.rpt_* report table.",
+      "description": "Run the 10 analysis queries from queries.sql and save each answer as a gold.rpt_* report table.",
       "depends_on": [{ "task_key": "assertions_summary" }],
       "notebook_task": {
         "notebook_path": "notebooks/05_business_queries",

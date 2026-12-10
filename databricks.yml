@@ -121,13 +121,13 @@ resources:
           timeout_seconds: 900
 
         # ---------------------------------------------------------------
-        # 5. Business queries - the 5 answers from queries.sql, saved
+        # 5. Business queries - the 10 answers from queries.sql, saved
         # ---------------------------------------------------------------
         - task_key: business_queries
           depends_on:
             - task_key: assertions_summary
           description: >-
-            Run the 5 analysis queries from queries.sql and save each answer
+            Run the 10 analysis queries from queries.sql and save each answer
             as a gold.rpt_* report table. Runs after the assertions, so
             reports are only rebuilt from data that passed every check.
           notebook_task:

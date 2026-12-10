@@ -3,10 +3,10 @@
 **Data Engineering take-home assignment for Upperthrust Technologies.**
 **Author:** Dhruv Purohit. **Platform:** Databricks Free Edition (PySpark, Delta Lake, Unity Catalog, Jobs).
 
-This pipeline pulls New York City's public 311 service requests from the City's open data API. It cleans and checks every record, models the data as a star schema, and answers five business questions. A scheduled Databricks Job runs the whole chain, retries failures and logs row counts for every step of every run.
+This pipeline pulls New York City's public 311 service requests from the City's open data API. It cleans and checks every record, models the data as a star schema, answers ten business questions and presents them in a Databricks dashboard. A scheduled Databricks Job runs the whole chain, retries failures and logs row counts for every step of every run.
 
 ```
-NYC Open Data API  ->  Bronze (raw)  ->  Silver (clean)  ->  Gold (star schema)  ->  5 business answers
+NYC Open Data API  ->  Bronze (raw)  ->  Silver (clean)  ->  Gold (star schema)  ->  10 business answers + dashboard
                          quarantine for bad records    run log, page log, watermark for every run
 ```
 
@@ -15,8 +15,9 @@ NYC Open Data API  ->  Bronze (raw)  ->  Silver (clean)  ->  Gold (star schema) 
 | **Source** | NYC 311 Service Requests (`erm2-nwe9`), Socrata SODA API, paginated and rate limited |
 | **Volume, first run** | 441,875 records read, 441,729 modelled, 5 rejected with a reason |
 | **Layers** | Bronze, Silver, Gold (Delta tables), plus an Ops schema for monitoring |
+| **Output** | 10 business questions answered in plain English, and a 4-page AI/BI dashboard |
 | **Job** | 5 tasks, daily schedule, automatic retries, row counts logged per task |
-| **Tests** | 127 unit tests (no network, no Spark), plus 14 data checks run inside every job |
+| **Tests** | 130 unit tests (no network, no Spark), plus 14 data checks run inside every job |
 | **Secrets** | None in the repository. The API token lives in Databricks only. |
 
 ---
@@ -53,7 +54,7 @@ It works like a factory line for data:
 3. **Clean and check.** Fix data types, treat fake blanks like "N/A" as real blanks, and run 10 quality rules. Records that fail are not deleted: they go to a **quarantine** table with the reason.
 4. **Organise for analysis.** Reshape the clean data into a **star schema**: one central table of requests, surrounded by lookup tables for agency, complaint type, location and date.
 5. **Verify.** Run 14 automatic checks, such as "no request appears twice". If any check fails, the run is marked failed instead of quietly passing bad data on.
-6. **Answer questions.** Run 5 business queries and save each answer as a table and as a plain-English sentence.
+6. **Answer questions.** Run 10 business queries, save each answer as a table and as a plain-English sentence, and show them on a dashboard.
 
 Every day it collects **only what is new or changed** since the last run. That is called **incremental loading**.
 
@@ -186,7 +187,7 @@ Click **Run now**, then open the run from the **Runs** tab. The boxes turn green
 | `silver_transform` | Cleans, checks, quarantines, updates Silver, moves the bookmark | About 1 minute |
 | `gold_model` | Rebuilds the star schema | Under 1 minute |
 | `assertions_summary` | 14 checks; fails the job if any break | Under 1 minute |
-| `business_queries` | 5 answers, saved as tables and sentences | Under 1 minute |
+| `business_queries` | 10 answers, saved as tables and sentences | About 1 minute |
 
 ### Step 7. Run it again to prove there are no duplicates
 
@@ -204,6 +205,10 @@ FROM workspace.nyc311_silver.requests;
 ```
 
 In the second run, Bronze shows `rows_skipped`: rows from the overlap it already had, which are counted but not stored again. Silver shows `rows_updated`: requests that changed, such as ones that were closed, updated in place.
+
+### Step 8. Open the dashboard
+
+In the Git folder, open `dashboards/nyc311_analytics.lvdash.json`. Databricks shows it as a dashboard. Pick the **Serverless Starter Warehouse** when asked. If the file opens as plain text instead, use **Dashboards -> Create -> Import dashboard from file** and upload it. Click **Publish** for a clean, read-only view to present.
 
 ### After the demo
 
@@ -226,7 +231,7 @@ Everything lands in Unity Catalog under **Catalog -> workspace**:
 | `nyc311_gold` | Star schema, `rpt_*` answer tables and `rpt_business_answers` | Analysis, dashboards and the business answers |
 | `nyc311_ops` | `pipeline_run_log`, `api_page_log`, `pipeline_watermarks`, and the `secrets` volume | Monitoring and debugging |
 
-## The five business answers
+## The ten business answers
 
 The last job task writes **`workspace.nyc311_gold.rpt_business_answers`**: one row per question, containing the question, the Gold tables used, where the full result is, and the answer in a sentence. This is the place to start.
 
@@ -245,6 +250,13 @@ The same summary is printed at the end of the `business_queries` task in every j
 | 3 | Where is the open backlog, and how old is it? | `fact_service_requests`, `dim_location`, `dim_agency` | `rpt_open_backlog` |
 | 4 | What are the most common complaints, and when do they peak? | `fact_service_requests`, `dim_complaint_type`, `dim_date` | `rpt_top_complaint_types` |
 | 5 | Which ZIP codes file the most requests, and about what? | `fact_service_requests`, `dim_location`, `dim_complaint_type` | `rpt_top_zips` |
+| 6 | What share of each agency's requests is resolved within 1 day and within 7 days? | `fact_service_requests`, `dim_agency` | `rpt_agency_sla` |
+| 7 | How do people report problems (phone, online, app), and does it differ by borough? | `fact_service_requests`, `dim_location` | `rpt_channel_mix_by_borough` |
+| 8 | Which kinds of problem wait longest for a fix? | `fact_service_requests`, `dim_complaint_type` | `rpt_slowest_complaint_types` |
+| 9 | For the same complaint, is any borough served much slower than the city average? | `fact_service_requests`, `dim_complaint_type`, `dim_location` | `rpt_borough_equity` |
+| 10 | Is the City keeping up: how many requests are opened vs closed each day? | `fact_service_requests`, `dim_date` | `rpt_daily_opened_vs_closed` |
+
+**Why these ten.** Questions 1 to 5 describe demand: where requests come from and what they are about. Questions 6 to 10 are the ones an operations or performance team asks: are we meeting service levels (6), where to invest in channels and call-centre staff (7), which problems to prioritise (8), whether service is fair across boroughs (9), and whether the backlog is growing (10).
 
 **Example, question 1, from the first Databricks run (2026-12-10):**
 
@@ -254,9 +266,22 @@ The six boroughs add up to exactly 441,729, the number of rows in Gold. No reque
 
 **How to read these numbers.** The pipeline loads requests *updated* in a time window, not *created* in it. The City's daily refresh re-stamps many older requests, so a window includes old requests that were touched as well as new ones. Read the answers as "requests updated in this window". That is likely why the Bronx leads here, while Brooklyn usually files the most new requests.
 
-## Making a dashboard
+## The analytics dashboard
 
-Databricks Free Edition includes **AI/BI Dashboards** (left sidebar, **Dashboards**). Create a dashboard, add a dataset such as `SELECT * FROM workspace.nyc311_gold.rpt_requests_by_borough`, and add a bar chart. Each `rpt_*` table is small, already aggregated and refreshed by every job run, so the dashboard stays current with no extra pipeline.
+[`dashboards/nyc311_analytics.lvdash.json`](dashboards/nyc311_analytics.lvdash.json) is a Databricks AI/BI dashboard with four pages:
+
+| Page | Shows |
+|---|---|
+| **Overview** | Six headline numbers (requests, open backlog, % closed, median hours to close, % closed within 7 days, records rejected), the opened-vs-closed trend (Q10), requests by borough (Q1) and the top complaint types (Q4) |
+| **Service performance** | Median time to close by agency (Q2), service level within 1 and 7 days (Q6), the slowest problems (Q8), and the same complaint compared across boroughs (Q9) |
+| **Demand and backlog** | Open backlog by agency and borough (Q3), top ZIP codes (Q5), and reporting channel by borough (Q7) |
+| **Answers and pipeline health** | All 10 questions with their plain-English answers, the run log with row counts for every task of every run, and quarantined records by rule |
+
+The dashboard has no logic of its own. It reads the `rpt_*` tables that job task 5 refreshes, plus the fact, quarantine and run-log tables for the headline numbers, so it always agrees with the scheduled answers.
+
+**To open it:** in the Git folder, open `dashboards/nyc311_analytics.lvdash.json`. Databricks opens `.lvdash.json` files as dashboards. Alternatively, go to **Dashboards -> Create -> Import dashboard from file** and upload the file. Pick the **Serverless Starter Warehouse** when asked, then click **Publish** to share a read-only view.
+
+The JSON is generated by [`dashboards/build_dashboard.py`](dashboards/build_dashboard.py): edit the layout there and re-run it, rather than editing the JSON by hand. Every widget's query was executed against test Gold tables in Spark before committing.
 
 ## Monitoring output
 
@@ -277,7 +302,7 @@ ETL-data-pipline/
 |-- README.md                  This document
 |-- DATA_QUALITY.md            Every quality rule, why it exists, and the real numbers found
 |-- PLAN_NYC311.md             The original design plan, written before building
-|-- queries.sql                The 5 business queries (the only copy; the job reads this file)
+|-- queries.sql                The 10 business queries (the only copy; the job reads this file)
 |-- databricks.yml             The Job as code (Databricks Asset Bundle)
 |-- requirements-dev.txt       Python packages for running the tests locally
 |-- .env.example               Template for a local token file (.env itself is never committed)
@@ -300,9 +325,9 @@ ETL-data-pipline/
 |   |-- 02_silver_transform.py Job task 2: Bronze -> Silver + quarantine, then advance the watermark
 |   |-- 03_gold_model.py       Job task 3: Silver -> Gold star schema
 |   |-- 04_assertions_summary.py Job task 4: 14 checks; fails the job if data is wrong
-|   |-- 05_business_queries.py Job task 5: the 5 answers, as tables and sentences
+|   |-- 05_business_queries.py Job task 5: the 10 answers, as tables and sentences
 |
-|-- tests/                     127 automated tests: no internet, no Spark, about 1 second
+|-- tests/                     130 automated tests: no internet, no Spark, about 1 second
 |   |-- test_api_client.py     Pagination, retries, backoff, fatal vs retryable errors (API mocked)
 |   |-- test_quality.py        Every quality rule, hashing, window maths, config sanity
 |   |-- test_reports.py        queries.sql parsing and the wording of every answer
@@ -312,6 +337,10 @@ ETL-data-pipline/
 |
 |-- jobs/
 |   |-- nyc311_pipeline_job.json  The same Job in JSON, for the Jobs UI or API
+|
+|-- dashboards/
+|   |-- nyc311_analytics.lvdash.json  The 4-page AI/BI dashboard (open it in Databricks)
+|   |-- build_dashboard.py     Generates the dashboard JSON; edit the layout here
 |
 |-- docs/
     |-- source_notes.md        What was measured about the API before building
@@ -353,9 +382,11 @@ flowchart TD
     end
 
     subgraph REPORT["Task 5 - business_queries"]
-        QUERIES["queries.sql<br/>5 analysis queries"]
+        QUERIES["queries.sql<br/>10 analysis queries"]
         RPT[("rpt_* result tables<br/>rpt_business_answers")]
     end
+
+    DASH["AI/BI dashboard<br/>4 pages"]
 
     subgraph OPS["nyc311_ops"]
         RUNLOG[("pipeline_run_log<br/>row counts per task")]
@@ -370,7 +401,7 @@ flowchart TD
     SILVER --> DIMS --> FACT
     FACT --> ASSERT
     SILVER -.-> ASSERT
-    ASSERT --> QUERIES --> RPT
+    ASSERT --> QUERIES --> RPT --> DASH
     FACT --> QUERIES
 
     CLIENT -.->|per page| PAGELOG
@@ -524,15 +555,20 @@ It is written on **success and failure**. `RunLogger` is a context manager that 
 
 ## Queries
 
-[`queries.sql`](queries.sql) holds the five queries. It is the **only** copy: task 5 reads the file at run time.
+[`queries.sql`](queries.sql) holds the ten queries. It is the **only** copy: task 5 reads the file at run time.
 
 1. **Requests by borough:** count, share and rank. Null borough is kept as `UNKNOWN` so the shares total 100%.
 2. **Resolution time by agency:** mean, median and p90 (`percentile_approx`). **Closed requests only**, because open ones would understate every average. Agencies with fewer than 10 closed requests are excluded as noise.
 3. **Open backlog by borough and agency:** age buckets of 0-7, 8-30 and 31+ days. Open requests only.
 4. **Top complaint types:** peak day and hour via `MAX_BY`, so the label belongs to the largest count, plus the weekday/weekend split.
 5. **Top ZIP codes**, each with its most common complaint: a `ROW_NUMBER` argmax with a deterministic tie-break.
+6. **Service level by agency:** the share closed within 24 hours and within 168 hours, `COUNT_IF` over closed requests. At least 50 closed requests are required, and the list is ordered worst first.
+7. **Reporting channel by borough:** phone, online, mobile and other shares of `open_data_channel_type`. NULL and unexpected values fall into "other", so the shares always total 100%.
+8. **Slowest complaint types:** median and p90 days to close, plus how many are still open. At least 50 closed requests are required.
+9. **Service equity:** for the 5 complaint types with the most closed requests, each borough's median against the citywide median for the **same** type, as a ratio. Comparing like with like avoids blaming a borough for having harder problems.
+10. **Opened vs closed per day:** the last 14 days of data, driven from `dim_date` so a day with no activity shows as zero rather than a gap. Opened counts by `created_date_key`, closed by `closed_date_key`.
 
-Every result states its grain in a comment. [`tests/validate_queries.py`](tests/validate_queries.py) confirms all five parse as Databricks SQL and reference only real Gold columns. [`tests/test_reports.py`](tests/test_reports.py) confirms the file holds exactly one query per report and pins the wording of each answer.
+Every result states its grain in a comment. [`tests/validate_queries.py`](tests/validate_queries.py) confirms all ten parse as Databricks SQL and reference only real Gold columns. [`tests/test_reports.py`](tests/test_reports.py) confirms the file holds exactly one query per report and pins the wording of each answer. All ten queries, and every dashboard widget, were also executed in local Spark 3.5 against test Gold tables before committing.
 
 ## Secrets and security
 
@@ -545,7 +581,7 @@ Every result states its grain in a comment. [`tests/validate_queries.py`](tests/
 
 ```bash
 pip install -r requirements-dev.txt
-pytest tests/ -q                            # 127 tests, about 1 second, no network, no Spark
+pytest tests/ -q                            # 130 tests, about 1 second, no network, no Spark
 python tests/validate_queries.py            # SQL syntax and column check (needs sqlglot)
 python tests/validate_schema_consistency.py # cross-layer column check
 ```
@@ -637,7 +673,8 @@ The retry is real. The first attempt timed out on page 9 (`IncompleteFetchError`
 | Pipeline code | `src/`, `notebooks/`, `databricks.yml`, `jobs/` |
 | README with architecture, source, setup, assumptions | This document |
 | DATA_QUALITY.md | [DATA_QUALITY.md](DATA_QUALITY.md) |
-| queries.sql with 5 queries | [queries.sql](queries.sql); answers in `rpt_business_answers` |
+| queries.sql with 5 queries | [queries.sql](queries.sql) holds 10; answers in `rpt_business_answers` |
+| SQL analysis / dashboard | [The analytics dashboard](#the-analytics-dashboard), `dashboards/` |
 | Screenshots of successful runs | [Screenshots](#screenshots), `docs/screenshots/` |
 | No secrets committed | [Secrets and security](#secrets-and-security) |
 
@@ -647,5 +684,5 @@ The retry is real. The first attempt timed out on page 9 (`IncompleteFetchError`
 2. Click **Run now**. While it runs, explain pagination, backoff, the watermark and the two MERGE strategies.
 3. Show Bronze, Silver, `quarantine`, Gold and `pipeline_run_log`.
 4. Show the re-run evidence: Bronze `rows_skipped`, Silver `rows_updated`, and the distinct-key check.
-5. Open `rpt_business_answers`, then one full result table.
+5. Open the dashboard: the Overview page, then the Answers page.
 6. State the limits plainly (Free Edition, 2-day update window), then pause the schedule.

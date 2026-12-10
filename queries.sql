@@ -1,5 +1,5 @@
 -- ===========================================================================
--- NYC 311 Pipeline - analytical queries against the Gold star schema
+-- NYC 311 Pipeline - 10 analytical queries against the Gold star schema
 --
 -- Run these in a Databricks SQL warehouse or a notebook %sql cell.
 -- They assume the catalog/schema from src/config.py:
@@ -193,3 +193,184 @@ WHERE r.rn = 1
 GROUP BY r.incident_zip, t.total_requests
 ORDER BY t.total_requests DESC
 LIMIT 15;
+
+
+-- ---------------------------------------------------------------------------
+-- 6. Service level by agency: share resolved within 1 day and within 7 days
+--
+-- Business need: the standard SLA view. A median hides the tail; "what share
+-- did we close within a day / a week" is how service targets are written.
+-- Grain of result: one row per agency.
+-- CLOSED REQUESTS ONLY, for the same reason as query 2. Agencies with fewer
+-- than 50 closed requests are excluded: a percentage over a handful of
+-- requests swings too much to compare.
+-- Ordered worst first, so the agencies that need attention lead the list.
+-- ---------------------------------------------------------------------------
+SELECT
+    a.agency,
+    a.agency_name,
+    COUNT(*)                                                      AS closed_requests,
+    ROUND(100.0 * COUNT_IF(f.resolution_hours <= 24)  / COUNT(*), 1)
+                                                                  AS pct_within_1_day,
+    ROUND(100.0 * COUNT_IF(f.resolution_hours <= 168) / COUNT(*), 1)
+                                                                  AS pct_within_7_days,
+    ROUND(PERCENTILE_APPROX(f.resolution_hours, 0.5), 2)          AS median_resolution_hours
+FROM fact_service_requests f
+JOIN dim_agency a
+  ON f.agency_key = a.agency_key
+WHERE f.resolution_hours IS NOT NULL    -- closed, validly
+GROUP BY a.agency, a.agency_name
+HAVING COUNT(*) >= 50
+ORDER BY pct_within_7_days ASC, closed_requests DESC;
+
+
+-- ---------------------------------------------------------------------------
+-- 7. Reporting channel mix by borough
+--
+-- Business need: where to invest in digital channels and call-centre
+-- staffing. A borough that still phones in most requests needs the call
+-- centre; one that is mostly online/mobile is where app features pay off.
+-- Grain of result: one row per borough.
+-- open_data_channel_type values are PHONE, ONLINE, MOBILE, OTHER, UNKNOWN;
+-- anything else, including NULL, is counted as other/unknown so the four
+-- shares always total 100%.
+-- ---------------------------------------------------------------------------
+SELECT
+    COALESCE(l.borough, 'UNKNOWN')                                AS borough,
+    COUNT(*)                                                      AS requests,
+    ROUND(100.0 * COUNT_IF(UPPER(f.open_data_channel_type) = 'PHONE')  / COUNT(*), 1)
+                                                                  AS pct_phone,
+    ROUND(100.0 * COUNT_IF(UPPER(f.open_data_channel_type) = 'ONLINE') / COUNT(*), 1)
+                                                                  AS pct_online,
+    ROUND(100.0 * COUNT_IF(UPPER(f.open_data_channel_type) = 'MOBILE') / COUNT(*), 1)
+                                                                  AS pct_mobile,
+    ROUND(100.0 * COUNT_IF(COALESCE(UPPER(f.open_data_channel_type), '')
+                           NOT IN ('PHONE', 'ONLINE', 'MOBILE')) / COUNT(*), 1)
+                                                                  AS pct_other_or_unknown
+FROM fact_service_requests f
+JOIN dim_location l
+  ON f.location_key = l.location_key
+GROUP BY COALESCE(l.borough, 'UNKNOWN')
+ORDER BY requests DESC;
+
+
+-- ---------------------------------------------------------------------------
+-- 8. Complaint types that wait longest for a fix
+--
+-- Business need: prioritisation. Query 2 says which agency is slow; this
+-- says which problem is slow, which is what a resident experiences.
+-- Grain of result: one row per complaint type (15 slowest by median).
+-- CLOSED REQUESTS ONLY. Types with fewer than 50 closed requests excluded.
+-- still_open shows how much of the same problem is waiting right now.
+-- ---------------------------------------------------------------------------
+SELECT
+    c.complaint_type,
+    COUNT_IF(f.resolution_hours IS NOT NULL)                      AS closed_requests,
+    COUNT_IF(NOT f.is_closed)                                     AS still_open,
+    ROUND(PERCENTILE_APPROX(f.resolution_hours, 0.5) / 24, 1)    AS median_days_to_close,
+    ROUND(PERCENTILE_APPROX(f.resolution_hours, 0.9) / 24, 1)    AS p90_days_to_close
+FROM fact_service_requests f
+JOIN dim_complaint_type c
+  ON f.complaint_type_key = c.complaint_type_key
+GROUP BY c.complaint_type
+HAVING COUNT_IF(f.resolution_hours IS NOT NULL) >= 50
+ORDER BY median_days_to_close DESC
+LIMIT 15;
+
+
+-- ---------------------------------------------------------------------------
+-- 9. Service equity: the same complaint, borough by borough
+--
+-- Business need: fairness. Comparing boroughs on all complaints mixes very
+-- different problems; comparing them on the SAME complaint type shows
+-- whether one borough waits longer for the same fix.
+-- Grain of result: one row per (complaint type, borough), for the 5 complaint
+-- types with the most closed requests.
+-- CLOSED REQUESTS ONLY. UNKNOWN borough excluded (no borough to compare).
+-- ratio_to_citywide: 1.0 = the citywide median; 2.0 = twice as slow.
+-- ---------------------------------------------------------------------------
+WITH closed AS (
+    SELECT
+        c.complaint_type,
+        l.borough,
+        f.resolution_hours
+    FROM fact_service_requests f
+    JOIN dim_complaint_type c
+      ON f.complaint_type_key = c.complaint_type_key
+    JOIN dim_location l
+      ON f.location_key = l.location_key
+    WHERE f.resolution_hours IS NOT NULL
+      AND l.borough IS NOT NULL
+      AND l.borough <> 'UNKNOWN'
+),
+top_types AS (
+    SELECT complaint_type
+    FROM closed
+    GROUP BY complaint_type
+    ORDER BY COUNT(*) DESC
+    LIMIT 5
+),
+citywide AS (
+    SELECT
+        complaint_type,
+        PERCENTILE_APPROX(resolution_hours, 0.5)                  AS citywide_median_hours
+    FROM closed
+    WHERE complaint_type IN (SELECT complaint_type FROM top_types)
+    GROUP BY complaint_type
+)
+SELECT
+    b.complaint_type,
+    b.borough,
+    COUNT(*)                                                      AS closed_requests,
+    ROUND(PERCENTILE_APPROX(b.resolution_hours, 0.5), 2)          AS median_resolution_hours,
+    ROUND(w.citywide_median_hours, 2)                             AS citywide_median_hours,
+    ROUND(PERCENTILE_APPROX(b.resolution_hours, 0.5)
+          / NULLIF(w.citywide_median_hours, 0), 2)                AS ratio_to_citywide
+FROM closed b
+JOIN citywide w
+  ON b.complaint_type = w.complaint_type
+GROUP BY b.complaint_type, b.borough, w.citywide_median_hours
+HAVING COUNT(*) >= 20
+ORDER BY b.complaint_type, ratio_to_citywide DESC;
+
+
+-- ---------------------------------------------------------------------------
+-- 10. Is the City keeping up? Requests opened vs closed per day
+--
+-- Business need: the backlog trend. If more requests open than close day
+-- after day, the backlog is growing.
+-- Grain of result: one row per calendar day, the last 14 days of data.
+-- Opened counts by created_date, closed by closed_date, each through
+-- dim_date so days with zero activity still appear as zero, not as a gap.
+-- Caveat: the pipeline loads requests UPDATED in its window, so "opened"
+-- counts only requests the window touched. Read it as a trend, not a census.
+-- ---------------------------------------------------------------------------
+WITH bounds AS (
+    SELECT MAX(CAST(created_date AS DATE))                        AS last_day
+    FROM fact_service_requests
+),
+opened AS (
+    SELECT created_date_key AS date_key, COUNT(*) AS opened
+    FROM fact_service_requests
+    GROUP BY created_date_key
+),
+closed AS (
+    SELECT closed_date_key AS date_key, COUNT(*) AS closed
+    FROM fact_service_requests
+    WHERE closed_date_key IS NOT NULL
+    GROUP BY closed_date_key
+)
+SELECT
+    d.calendar_date,
+    d.day_name,
+    COALESCE(o.opened, 0)                                         AS opened,
+    COALESCE(c.closed, 0)                                         AS closed,
+    COALESCE(o.opened, 0) - COALESCE(c.closed, 0)                 AS net_backlog_change
+FROM dim_date d
+CROSS JOIN bounds b
+LEFT JOIN opened o
+  ON d.date_key = o.date_key
+LEFT JOIN closed c
+  ON d.date_key = c.date_key
+WHERE d.calendar_date BETWEEN DATE_SUB(b.last_day, 13) AND b.last_day
+ORDER BY d.calendar_date;

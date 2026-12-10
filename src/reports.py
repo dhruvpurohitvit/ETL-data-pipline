@@ -1,4 +1,4 @@
-"""Turn the 5 analysis queries in queries.sql into scheduled, readable answers.
+"""Turn the analysis queries in queries.sql into scheduled, readable answers.
 
 Pure Python - no Spark - so parsing and answer wording are unit tested
 locally (tests/test_reports.py). Notebook 05 does the Spark part: it runs
@@ -94,6 +94,84 @@ def _answer_zips(rows: Sequence[Row]) -> str:
     )
 
 
+def _answer_sla(rows: Sequence[Row]) -> str:
+    # Ordered worst first by share closed within 7 days.
+    worst, best = rows[0], rows[-1]
+    return (
+        f"Lowest share closed within a week: {worst['agency']} "
+        f"({worst['agency_name']}), {worst['pct_within_7_days']}% within 7 days "
+        f"and {worst['pct_within_1_day']}% within 1 day, over "
+        f"{_n(worst['closed_requests'])} closed requests. Best: {best['agency']} "
+        f"({best['agency_name']}), {best['pct_within_7_days']}% within 7 days."
+    )
+
+
+def _answer_channels(rows: Sequence[Row]) -> str:
+    total = sum(float(r["requests"]) for r in rows)
+
+    def share(column: str) -> str:
+        weighted = sum(float(r["requests"]) * float(r[column] or 0) for r in rows)
+        return f"{weighted / total:.1f}"
+
+    named = [r for r in rows if r["borough"] != "UNKNOWN"] or list(rows)
+    digital = max(named, key=lambda r: float(r["pct_online"]) + float(r["pct_mobile"]))
+    phone = max(named, key=lambda r: float(r["pct_phone"]))
+    digital_pct = float(digital["pct_online"]) + float(digital["pct_mobile"])
+    return (
+        f"Citywide, {share('pct_phone')}% of requests come by phone, "
+        f"{share('pct_online')}% online and {share('pct_mobile')}% through the "
+        f"mobile app. Most digital borough: {digital['borough'].title()} "
+        f"({digital_pct:.1f}% online or mobile). Most phone-reliant: "
+        f"{phone['borough'].title()} ({phone['pct_phone']}% by phone)."
+    )
+
+
+def _answer_slowest_types(rows: Sequence[Row]) -> str:
+    top = rows[0]
+    others = ", ".join(
+        f"{r['complaint_type']} ({_n(r['median_days_to_close'])} days)"
+        for r in rows[1:3]
+    )
+    return (
+        f"The slowest problem to get fixed is {top['complaint_type']}: median "
+        f"{_n(top['median_days_to_close'])} days to close, and 1 in 10 take over "
+        f"{_n(top['p90_days_to_close'])} days. {_n(top['still_open'])} are still "
+        f"open. Next slowest: {others}."
+    )
+
+
+def _answer_equity(rows: Sequence[Row]) -> str:
+    rated = [r for r in rows if r["ratio_to_citywide"] is not None]
+    if not rated:
+        return "No complaint type has enough closed requests in two boroughs to compare."
+    gap = max(rated, key=lambda r: float(r["ratio_to_citywide"]))
+    return (
+        f"Biggest gap for the same problem: {gap['complaint_type']} in "
+        f"{gap['borough'].title()} takes a median "
+        f"{_n(gap['median_resolution_hours'])} hours to close, against "
+        f"{_n(gap['citywide_median_hours'])} hours citywide "
+        f"({_n(gap['ratio_to_citywide'])} times the city median)."
+    )
+
+
+def _answer_trend(rows: Sequence[Row]) -> str:
+    opened = sum(int(r["opened"]) for r in rows)
+    closed = sum(int(r["closed"]) for r in rows)
+    net = opened - closed
+    busiest = max(rows, key=lambda r: int(r["opened"]))
+    direction = (
+        f"the backlog grew by {_n(net)}" if net > 0
+        else f"the backlog shrank by {_n(-net)}" if net < 0
+        else "the backlog held level"
+    )
+    return (
+        f"Over the last {len(rows)} days of data, {_n(opened)} requests were "
+        f"opened and {_n(closed)} closed, so {direction}. Busiest day: "
+        f"{busiest['calendar_date']} ({busiest['day_name']}), "
+        f"{_n(busiest['opened'])} opened."
+    )
+
+
 @dataclass(frozen=True)
 class Report:
     table: str
@@ -127,6 +205,31 @@ REPORTS = (
         "rpt_top_zips",
         "Which ZIP codes file the most requests, and about what?",
         _answer_zips,
+    ),
+    Report(
+        "rpt_agency_sla",
+        "What share of each agency's requests is resolved within 1 day and within 7 days?",
+        _answer_sla,
+    ),
+    Report(
+        "rpt_channel_mix_by_borough",
+        "How do people report problems (phone, online, app), and does it differ by borough?",
+        _answer_channels,
+    ),
+    Report(
+        "rpt_slowest_complaint_types",
+        "Which kinds of problem wait longest for a fix?",
+        _answer_slowest_types,
+    ),
+    Report(
+        "rpt_borough_equity",
+        "For the same complaint, is any borough served much slower than the city average?",
+        _answer_equity,
+    ),
+    Report(
+        "rpt_daily_opened_vs_closed",
+        "Is the City keeping up: how many requests are opened vs closed each day?",
+        _answer_trend,
     ),
 )
 

@@ -2,14 +2,14 @@
 # MAGIC %md
 # MAGIC # 05 - Business queries
 # MAGIC
-# MAGIC The last task of the job. Runs the 5 analysis queries from
+# MAGIC The last task of the job. Runs the 10 analysis queries from
 # MAGIC `queries.sql` and leaves two kinds of output in the Gold schema:
 # MAGIC
 # MAGIC 1. **`rpt_business_answers`** - one row per question: the question, the
 # MAGIC    Gold tables the query reads, and the answer in a plain sentence.
 # MAGIC    Start here.
 # MAGIC 2. **One report table per question** - the full result behind each
-# MAGIC    answer:
+# MAGIC    answer, and the data behind the dashboard in `dashboards/`:
 # MAGIC
 # MAGIC | # | Question | Report table |
 # MAGIC |---|---|---|
@@ -18,6 +18,11 @@
 # MAGIC | 3 | Where is the open backlog, and how old is it? | `rpt_open_backlog` |
 # MAGIC | 4 | What are the most common complaints, and when do they peak? | `rpt_top_complaint_types` |
 # MAGIC | 5 | Which ZIP codes file the most requests, and about what? | `rpt_top_zips` |
+# MAGIC | 6 | What share of each agency's requests is resolved within 1 and 7 days? | `rpt_agency_sla` |
+# MAGIC | 7 | How do people report problems, and does it differ by borough? | `rpt_channel_mix_by_borough` |
+# MAGIC | 8 | Which kinds of problem wait longest for a fix? | `rpt_slowest_complaint_types` |
+# MAGIC | 9 | For the same complaint, is any borough served much slower? | `rpt_borough_equity` |
+# MAGIC | 10 | Is the City keeping up: opened vs closed per day? | `rpt_daily_opened_vs_closed` |
 # MAGIC
 # MAGIC Runs after the assertions task, so answers are only rebuilt from data
 # MAGIC that passed every check. `queries.sql` is read at run time: there is
@@ -90,7 +95,7 @@ with monitoring.RunLogger(spark, run_id, "business_queries") as logger:
         rows = [r.asDict() for r in spark.sql(query).collect()]
         answers.append(reports.build_answer(question_no, report, query, rows))
         total_rows += len(rows)
-        print(f"Q{question_no}  {target:55s} {len(rows):>4} rows")
+        print(f"Q{question_no:<3} {target:60s} {len(rows):>4} rows")
 
     answers_table = config.table(config.GOLD_SCHEMA, reports.ANSWERS_TABLE)
     (

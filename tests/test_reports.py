@@ -112,7 +112,23 @@ def test_every_report_answers_a_realistic_row():
           "peak_hour": 23, "pct_weekend": Decimal("55.5")}],
         [{"incident_zip": "11226", "borough": "BROOKLYN", "total_requests": 8,
           "top_complaint_type": "Heat", "pct_of_zip": Decimal("25.0")}],
+        [{"agency": "DOT", "agency_name": "Transportation", "closed_requests": 60,
+          "pct_within_1_day": Decimal("20.0"), "pct_within_7_days": Decimal("70.0")},
+         {"agency": "NYPD", "agency_name": "Police", "closed_requests": 900,
+          "pct_within_1_day": Decimal("95.0"), "pct_within_7_days": Decimal("99.9")}],
+        [{"borough": "BROOKLYN", "requests": 100, "pct_phone": Decimal("50.0"),
+          "pct_online": Decimal("30.0"), "pct_mobile": Decimal("20.0")},
+         {"borough": "UNKNOWN", "requests": 10, "pct_phone": Decimal("0.0"),
+          "pct_online": Decimal("100.0"), "pct_mobile": Decimal("0.0")}],
+        [{"complaint_type": "Elevator", "closed_requests": 60, "still_open": 4,
+          "median_days_to_close": Decimal("12.5"), "p90_days_to_close": Decimal("40.0")}],
+        [{"complaint_type": "Rodent", "borough": "BRONX", "median_resolution_hours":
+          Decimal("90.0"), "citywide_median_hours": Decimal("45.0"),
+          "ratio_to_citywide": Decimal("2.00")}],
+        [{"calendar_date": "2026-12-01", "day_name": "Tuesday", "opened": 10, "closed": 4},
+         {"calendar_date": "2026-12-02", "day_name": "Wednesday", "opened": 3, "closed": 9}],
     ]
+    assert len(rows_by_report) == len(reports.REPORTS)
     for i, (report, rows) in enumerate(zip(reports.REPORTS, rows_by_report), 1):
         row = reports.build_answer(i, report, "SELECT 1", rows)
         assert row["question_no"] == i
@@ -123,3 +139,32 @@ def test_empty_result_gets_an_explicit_answer():
     row = reports.build_answer(3, reports.REPORTS[2], "SELECT 1", [])
     assert row["result_rows"] == 0
     assert row["answer"].startswith("No rows")
+
+
+def test_channel_answer_weights_by_volume_and_ignores_unknown_for_extremes():
+    rows = [
+        {"borough": "BROOKLYN", "requests": 100, "pct_phone": Decimal("50.0"),
+         "pct_online": Decimal("30.0"), "pct_mobile": Decimal("20.0")},
+        {"borough": "UNKNOWN", "requests": 100, "pct_phone": Decimal("0.0"),
+         "pct_online": Decimal("100.0"), "pct_mobile": Decimal("0.0")},
+    ]
+    answer = reports.REPORTS[6].answer(rows)
+    assert answer.startswith("Citywide, 25.0% of requests come by phone, 65.0% online")
+    assert "Most digital borough: Brooklyn" in answer
+
+
+def test_trend_answer_reports_backlog_direction():
+    grew = [{"calendar_date": "d1", "day_name": "Mon", "opened": 10, "closed": 4}]
+    shrank = [{"calendar_date": "d1", "day_name": "Mon", "opened": 2, "closed": 9}]
+    assert "the backlog grew by 6" in reports.REPORTS[9].answer(grew)
+    assert "the backlog shrank by 7" in reports.REPORTS[9].answer(shrank)
+
+
+def test_equity_answer_picks_the_largest_ratio():
+    rows = [
+        {"complaint_type": "Noise", "borough": "QUEENS", "median_resolution_hours": 2,
+         "citywide_median_hours": 2, "ratio_to_citywide": Decimal("1.00")},
+        {"complaint_type": "Rodent", "borough": "BRONX", "median_resolution_hours": 90,
+         "citywide_median_hours": 45, "ratio_to_citywide": Decimal("2.00")},
+    ]
+    assert "Rodent in Bronx" in reports.REPORTS[8].answer(rows)
