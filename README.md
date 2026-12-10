@@ -687,6 +687,7 @@ The retry is real. The first attempt timed out on page 9 (`IncompleteFetchError`
 9. **Schema drift is detected and logged, not modelled.** New fields survive in `raw_record`.
 10. **No partitioning or Z-ordering.** It is unnecessary at this volume and required at hundreds of millions of rows.
 11. **`429` handling is unit-tested, not field-verified.** Source analysis reproduced `503`s but never a `429`.
+12. **Recover a failed Silver task with Repair run, not a fresh run.** Silver reads the Bronze rows tagged with the current `run_id`. Retries and *Repair run* reuse that `run_id`, so they are safe. If Silver exhausts its retries and a *new* run starts first, the new Bronze MERGE skips the observations the failed run already stored, so Silver never sees them. Recovery: run `02_silver_transform` with the failed `run_id` in its widget. Production fix: have Silver process every Bronze `run_id` that has no successful Silver entry in `pipeline_run_log`.
 
 ## Production roadmap
 
