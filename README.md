@@ -617,6 +617,8 @@ From real runs on Databricks Free Edition, 2026-12-10.
 | Quarantine by rule | ![Quarantine](docs/screenshots/05_quarantine_summary.png) |
 | Question 1, requests by borough | ![Query results](docs/screenshots/09_query_results.png) |
 | Bronze, Silver, Gold and Ops schemas in Unity Catalog | ![Catalog](docs/screenshots/10_catalog_schemas.png) |
+| Dashboard: Q10, opened vs closed per day | ![Dashboard trend](docs/screenshots/11_dashboard_trend.png) |
+| Dashboard: Q1 by borough and Q4 top complaints | ![Dashboard bars](docs/screenshots/12_dashboard_borough_complaints.png) |
 
 **The second run proves the incremental design.** Its numbers reconcile exactly:
 

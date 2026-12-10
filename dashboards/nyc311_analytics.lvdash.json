@@ -132,8 +132,9 @@
             "name": "title",
             "multilineTextboxSpec": {
               "lines": [
-                "# NYC 311 Service Requests",
-                "Requests updated in the pipeline's load window. Refreshed by every run of the `nyc311_pipeline` job. Source: NYC Open Data, dataset `erm2-nwe9`."
+                "## NYC 311 Service Requests\n",
+                "\n",
+                "Requests updated in the pipeline's load window. Refreshed by every run of the `nyc311_pipeline` job. Source: NYC Open Data, dataset `erm2-nwe9`.\n"
               ]
             }
           },
@@ -180,7 +181,7 @@
           "position": {
             "x": 0,
             "y": 2,
-            "width": 1,
+            "width": 2,
             "height": 3
           }
         },
@@ -218,9 +219,9 @@
             }
           },
           "position": {
-            "x": 1,
+            "x": 2,
             "y": 2,
-            "width": 1,
+            "width": 2,
             "height": 3
           }
         },
@@ -258,9 +259,9 @@
             }
           },
           "position": {
-            "x": 2,
+            "x": 4,
             "y": 2,
-            "width": 1,
+            "width": 2,
             "height": 3
           }
         },
@@ -298,9 +299,9 @@
             }
           },
           "position": {
-            "x": 3,
-            "y": 2,
-            "width": 1,
+            "x": 0,
+            "y": 5,
+            "width": 2,
             "height": 3
           }
         },
@@ -338,9 +339,9 @@
             }
           },
           "position": {
-            "x": 4,
-            "y": 2,
-            "width": 1,
+            "x": 2,
+            "y": 5,
+            "width": 2,
             "height": 3
           }
         },
@@ -378,9 +379,9 @@
             }
           },
           "position": {
-            "x": 5,
-            "y": 2,
-            "width": 1,
+            "x": 4,
+            "y": 5,
+            "width": 2,
             "height": 3
           }
         },
@@ -445,7 +446,7 @@
           },
           "position": {
             "x": 0,
-            "y": 5,
+            "y": 8,
             "width": 6,
             "height": 6
           }
@@ -502,7 +503,7 @@
           },
           "position": {
             "x": 0,
-            "y": 11,
+            "y": 14,
             "width": 3,
             "height": 6
           }
@@ -559,7 +560,7 @@
           },
           "position": {
             "x": 3,
-            "y": 11,
+            "y": 14,
             "width": 3,
             "height": 6
           }

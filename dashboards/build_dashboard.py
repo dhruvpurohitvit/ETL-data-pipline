@@ -218,23 +218,25 @@ def table(name, dataset, columns, title, pos):
 # --------------------------------------------------------------------------
 overview = [
     text("title", [
-        "# NYC 311 Service Requests",
+        # Lakeview joins these lines with no separator: each needs its own \n.
+        "## NYC 311 Service Requests\n",
+        "\n",
         "Requests updated in the pipeline's load window. Refreshed by every run "
-        "of the `nyc311_pipeline` job. Source: NYC Open Data, dataset `erm2-nwe9`.",
+        "of the `nyc311_pipeline` job. Source: NYC Open Data, dataset `erm2-nwe9`.\n",
     ], (0, 0, 6, 2)),
-    counter("kpi_total", "kpi", "total_requests", "Requests", (0, 2, 1, 3)),
-    counter("kpi_open", "kpi", "open_requests", "Open backlog", (1, 2, 1, 3)),
-    counter("kpi_closed", "kpi", "pct_closed", "% closed", (2, 2, 1, 3)),
-    counter("kpi_median", "kpi", "median_hours_to_close", "Median hours to close", (3, 2, 1, 3)),
-    counter("kpi_sla", "kpi", "pct_closed_within_7_days", "% closed within 7 days", (4, 2, 1, 3)),
-    counter("kpi_rejected", "dq", "rejected_records", "Records rejected by quality checks", (5, 2, 1, 3)),
+    counter("kpi_total", "kpi", "total_requests", "Requests", (0, 2, 2, 3)),
+    counter("kpi_open", "kpi", "open_requests", "Open backlog", (2, 2, 2, 3)),
+    counter("kpi_closed", "kpi", "pct_closed", "% closed", (4, 2, 2, 3)),
+    counter("kpi_median", "kpi", "median_hours_to_close", "Median hours to close", (0, 5, 2, 3)),
+    counter("kpi_sla", "kpi", "pct_closed_within_7_days", "% closed within 7 days", (2, 5, 2, 3)),
+    counter("kpi_rejected", "dq", "rejected_records", "Records rejected by quality checks", (4, 5, 2, 3)),
     line("q10_trend", "q10", "calendar_date",
          [("opened", "Opened"), ("closed", "Closed")],
-         "Q10. Is the City keeping up? Requests opened vs closed per day", (0, 5, 6, 6)),
+         "Q10. Is the City keeping up? Requests opened vs closed per day", (0, 8, 6, 6)),
     bar("q1_borough", "q1", "borough", [("requests", "Requests")],
-        "Q1. Requests by borough", (0, 11, 3, 6)),
+        "Q1. Requests by borough", (0, 14, 3, 6)),
     bar("q4_types", "q4", "complaint_type", [("total_requests", "Requests")],
-        "Q4. Most common complaint types", (3, 11, 3, 6), x_label="Complaint type"),
+        "Q4. Most common complaint types", (3, 14, 3, 6), x_label="Complaint type"),
 ]
 
 performance = [

@@ -16,6 +16,8 @@ main [README](../../README.md#screenshots).
 | `08_retry_visible.png` | Ingest on attempt 2 after a real timeout | Done |
 | `09_query_results.png` | Query 1, requests by borough | Done |
 | `10_catalog_schemas.png` | Bronze, Silver, Gold and Ops schemas in Unity Catalog | Done |
+| `11_dashboard_trend.png` | Dashboard Overview: Q10 opened vs closed per day | Done |
+| `12_dashboard_borough_complaints.png` | Dashboard Overview: Q1 borough and Q4 complaint bars | Done |
 
 **Before capturing: make sure no token is visible** - not in a notebook
 cell, not in a URL, not in an environment variable panel. Notebook
