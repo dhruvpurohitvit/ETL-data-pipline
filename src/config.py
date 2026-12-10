@@ -38,7 +38,9 @@ USE_UPDATED_AT_CURSOR = True
 # --------------------------------------------------------------------------
 # HTTP behaviour
 # --------------------------------------------------------------------------
-REQUEST_TIMEOUT_S = 60          # connect+read timeout per page request
+REQUEST_TIMEOUT_S = 180         # connect+read timeout per page request. 60s was
+                                # too short: Socrata got slower the deeper the
+                                # $offset (page 9 timed out 6 times on 2026-12-10)
 MAX_RETRIES = 5                 # retries per page, on top of the first try
 BACKOFF_BASE_S = 2.0            # exponential: BACKOFF_BASE_S * 2**attempt
 BACKOFF_MAX_S = 60.0            # cap, so a 5th retry does not sleep for ages
@@ -53,8 +55,12 @@ USER_AGENT = "upperthrust-nyc311-pipeline/1.0"
 # Measured against the live API on 2026-12-09:
 #   created_date >= now-30d  ->  329,811 rows   (too heavy for Free Edition)
 #   created_date >= now-7d   ->   67,585 rows   (~7 pages, ~minutes)
-# 7 days is the default. Raise it only if you have quota to spare.
-LOOKBACK_DAYS = 7
+# The cursor is :updated_at, not created_date, so a window holds more rows
+# than the created_date counts above suggest: on 2026-12-10 a 5-day initial
+# window (7 lookback - 2 offset) passed 80,000 rows and page 9 timed out.
+# 4 days gives a 2-day initial window (~30-40k rows, ~4 pages), which stays
+# well clear of the deep offsets where the API slows down.
+LOOKBACK_DAYS = 4
 
 # Re-read this many hours before the stored watermark on every run. Covers
 # late-arriving and late-updated records, and records written while the
